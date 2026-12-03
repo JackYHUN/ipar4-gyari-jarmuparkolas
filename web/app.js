@@ -8,8 +8,11 @@ let displayedMessages = new Map();
 const seenMessages = new Set();
 const pendingControls = new Map();
 let controlError = "", transportError = "";
+let stateReceivedAt = 0;
 let pendingParking = null, parkingSetupRun = null, spawnSequence = 0;
 let parkingSetupMessage = "", parkingSetupTone = "";
+const ACK_TIMEOUT_MS = 8000;
+const PARKING_HALF_WIDTH = 19, PARKING_HALF_LENGTH = 23; // SVG units: 10 per metre.
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 const fmt = (v, digits = 1) => typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "—";
@@ -99,7 +102,7 @@ function settleParkingSetup(next) {
       }
     }
   }
-  if (operation?.kind === "setup_uncertain" || Date.now() - pending.started > 8000) {
+  if (operation?.kind === "setup_uncertain" || (pending.sentAt != null && performance.now() - pending.sentAt > ACK_TIMEOUT_MS)) {
     pending.retry = true;
   }
 }
@@ -128,7 +131,8 @@ function renderParkingSetup() {
     : pendingControls.has("reset") ? "Új futás indul; a parkolóelrendezés törlődik."
     : pendingParking?.retry ? `${pendingParking.slotId}: ${pendingParking.acked ? "a nyugta megérkezett, a térkép még nem egyezik" : "nincs végleges nyugta"}. Ugyanazt a kérést megismételheted.`
     : pendingParking?.acked ? `${pendingParking.slotId}: nyugta megérkezett, várakozás a friss foglaltságra…`
-    : pendingParking ? `${pendingParking.slotId}: ${pendingParking.operation === "remove" ? "eltávolítás" : "elhelyezés"} kérése elküldve, MQTT-visszaigazolásra vár…`
+    : pendingParking?.sentAt != null ? `${pendingParking.slotId}: ${pendingParking.operation === "remove" ? "eltávolítás" : "elhelyezés"} kérése elküldve, MQTT-visszaigazolásra vár…`
+    : pendingParking ? `${pendingParking.slotId}: a kérés elküldésre vár…`
     : resultMessage || (choices.length ? "Elhelyezéssel vagy eltávolítással változtathatod a már itt álló autókat. Az új futás az egész elrendezést törli."
       : state?.world?.map?.slots && state?.coordinator?.slots ? removable.length ? "Nincs szabad hely. Egy kézzel elhelyezett autó eltávolításával helyet szabadíthatsz fel."
         : "Nincs szabad hely és nincs eltávolítható kézi autó. Új futást indíthatsz." : "A parkolókezelő és a világmodell első mintájára vár.");
@@ -150,12 +154,14 @@ function removeParked() {
 function parkingRequest(operation, slotId, placementId, retryId = null) {
   if (!state || transportError || pendingParking && !retryId || pendingControls.has("reset")) return controlQueue;
   const requestId = retryId || globalThis.crypto?.randomUUID?.() || `parked-${Date.now()}-${++spawnSequence}-${Math.random().toString(16).slice(2)}`;
-  const pending = {operation, runId:state.run_id, requestId, slotId, placementId:operation === "spawn" ? requestId : placementId, started:Date.now()};
+  const pending = {operation, runId:state.run_id, requestId, slotId, placementId:operation === "spawn" ? requestId : placementId};
   pendingParking = pending; parkingSetupMessage = ""; parkingSetupTone = "";
   renderParkingSetup();
   controlQueue = controlQueue.then(async () => {
     if (pendingParking !== pending || state?.run_id !== pending.runId) return;
     try {
+      pending.sentAt = performance.now();
+      renderParkingSetup();
       const body = {action:operation === "remove" ? "remove_parked" : "spawn_parked",slot_id:slotId,request_id:requestId,run_id:pending.runId};
       if (operation === "remove") body.placement_id = placementId;
       const response = await fetch("/api/control", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -182,11 +188,18 @@ function settleControls(next) {
       pendingControls.delete(key);
       continue;
     }
+    if (pending.sentAt == null) continue;
+    if (key === "reset" && next.run_id === pending.runId && next.reset_error
+        && next.reset_error_id !== pending.resetErrorId) {
+      pendingControls.delete(key);
+      controlError = `Az új futás indítása sikertelen: ${next.reset_error}`;
+      continue;
+    }
     const actual = key === "reset" ? next.run_id !== pending.runId
       : key === "paused" ? next.paused : key === "speed" ? next.speed : next.controls?.[key];
     if ((key === "reset" && actual) || (key !== "reset" && actual === pending.expected)) {
       pendingControls.delete(key);
-    } else if (Date.now() - pending.started > 8000) {
+    } else if (performance.now() - pending.sentAt > ACK_TIMEOUT_MS) {
       pendingControls.delete(key);
       controlError = "A vezérlés visszaigazolása nem érkezett meg. Ellenőrizd a futás állapotát.";
     }
@@ -196,13 +209,14 @@ function control(action, data = {}) {
   const key = controlKey(action);
   if (!state || transportError || pendingControls.has(key) || pendingControls.has("reset")) return controlQueue;
   const expected = key === "paused" ? action === "pause" : key === "speed" ? data.value : data.active;
-  const pending = {expected, runId:state.run_id, started:Date.now()};
+  const pending = {expected, runId:state.run_id, resetErrorId:state.reset_error_id};
   pendingControls.set(key, pending);
   syncPendingControls();
   // Different controls stay ordered; the same control waits for the received acknowledgement.
   controlQueue = controlQueue.then(async () => {
     if (pendingControls.get(key) !== pending || state?.run_id !== pending.runId) return;
     try {
+      pending.sentAt = performance.now();
       const response = await fetch("/api/control", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...data,run_id:pending.runId}),signal:AbortSignal.timeout(5000)});
       const result = await response.json();
       if (pendingControls.get(key) !== pending || state?.run_id !== pending.runId) return;
@@ -232,9 +246,9 @@ document.querySelectorAll("[data-speed]").forEach(button => button.addEventListe
 document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => control(button.dataset.action, {active:!state?.controls?.[button.dataset.action]})));
 $("car-select").addEventListener("change", event => selectCar(event.target.value));
 $("message-filter").addEventListener("change", event => { messageFilter = event.target.value; renderMessages(); });
-$("fleet").addEventListener("click", event => { const row = event.target.closest("[data-car]"); if (row) selectCar(row.dataset.car, true); });
+$("fleet").addEventListener("click", event => { const row = event.target.closest("[data-car]"); if (row) selectCar(row.dataset.car, true, event.detail === 0); });
 $("yard").addEventListener("click", event => { const group = event.target.closest("[data-car]"); if (group) selectCar(group.dataset.car, true); });
-$("yard").addEventListener("keydown", event => { if (["Enter"," "].includes(event.key)) { const group = event.target.closest("[data-car]"); if (group) {event.preventDefault();selectCar(group.dataset.car, true);} } });
+$("yard").addEventListener("keydown", event => { if (["Enter"," "].includes(event.key)) { const group = event.target.closest("[data-car]"); if (group) {event.preventDefault();selectCar(group.dataset.car, true, true);} } });
 $("messages").addEventListener("click", event => {
   const row = event.target.closest("[data-message]");
   if (!row) return;
@@ -243,10 +257,11 @@ $("messages").addEventListener("click", event => {
   $("payload").textContent = JSON.stringify(record, null, 2);
   $("payload-details").open = true;
 });
-function selectCar(id, showDetails = false) {
+function selectCar(id, showDetails = false, focusDetails = false) {
   selectedCar = id;
   if (state) render();
   if (showDetails && window.matchMedia("(max-width: 950px)").matches) {
+    if (focusDetails) $("car-select").focus({preventScroll:true});
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     document.querySelector(".inspector").scrollIntoView({block:"start", behavior});
   }
@@ -383,13 +398,13 @@ function renderMap(world, centralSlots) {
     const status = central.get(slot.id)?.state || slot.state;
     const paint = {free:["#f7fcf9","#8fae9f","#397763"],reserved:["#e8efff","#5d86c8","#3d6caf"],occupied:["#e0e8ee","#8098a9","#526d80"]}[status]
       || ["#eef2f4","#b2c0c9","#8496a0"];
-    const x = num(slot.x) * 10;
+    const x = num(slot.x) * 10, y = num(slot.y) * 10;
+    const top = y - PARKING_HALF_LENGTH, bottom = y + PARKING_HALF_LENGTH;
     return `<g data-slot="${esc(slot.id)}" data-slot-state="${esc(status)}">
-      <path d="M ${x-17} 103 V 139 H ${x+17} V 103" fill="#dfe6e9"/>
-      <rect x="${x-21}" y="41" width="42" height="62" rx="5" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.5"/>
-      <path d="M ${x-17} 98 H ${x+17}" stroke="${paint[2]}" stroke-width="2.5"/>
-      <text x="${x}" y="34" text-anchor="middle" font-size="10" fill="#496174" font-weight="650">${esc(slot.id)}</text>
-      <rect x="${x-3}" y="47" width="6" height="2" rx="1" fill="${paint[2]}" opacity=".7"/>
+      <path d="M ${x-17} ${bottom} V 139 H ${x+17} V ${bottom}" fill="#dfe6e9"/>
+      <rect data-parking-footprint x="${x-PARKING_HALF_WIDTH}" y="${top}" width="${2*PARKING_HALF_WIDTH}" height="${2*PARKING_HALF_LENGTH}" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.5"/>
+      <path d="M ${x-16} ${bottom-4} H ${x+16}" stroke="${paint[2]}" stroke-width="2.5"/>
+      <text class="map-slot-label" x="${x}" y="${top-9}" text-anchor="middle" font-size="10" fill="#496174" font-weight="650">${esc(slot.id)}</text>
     </g>`;
   }).join("");
   const routePoints = selected?.route?.map(point => `${num(point[0])*10},${num(point[1])*10}`).join(" ");
@@ -412,8 +427,8 @@ function renderMap(world, centralSlots) {
       <title>${esc(car.id)} · ${esc(labels[car.state] || car.state)}</title>
       ${chosen ? `<circle cx="${x}" cy="${y}" r="27" fill="#ffffff60" stroke="#4c9e9d" stroke-width="1.2" stroke-dasharray="3 3"/>` : ""}
       <g transform="translate(${x} ${y}) rotate(${num(car.heading)})" filter="url(#vehicle-shadow)">${vehicleGlyph(color)}</g>
-      <rect x="${x-21}" y="${labelY-9}" width="42" height="13" rx="4" fill="${chosen ? "#164b5e" : "#f8fbfd"}" stroke="${chosen ? "#164b5e" : "#d5e1e7"}" stroke-width=".6"/>
-      <text x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#506a7c"}" font-size="8" font-weight="650">${esc(car.id)}</text>
+      <rect x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#164b5e" : "#f8fbfd"}" stroke="${chosen ? "#164b5e" : "#d5e1e7"}" stroke-width=".6"/>
+      <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#334f62"}" font-size="10" font-weight="650">${esc(car.id)}</text>
     </g>`;
   }).join("");
   const parkedVehicles = (world.parked_cars || []).filter(car => Number.isFinite(car.x) && Number.isFinite(car.y)).map(car => {
@@ -520,6 +535,7 @@ async function poll() {
     const next = await response.json();
     if (!next.run_id) throw new Error("Az alkalmazás még indul.");
     state = next;
+    stateReceivedAt = performance.now();
     transportError = next.error ? `A futás leállt: ${next.error}`
       : next.ready === false || next.mqtt?.fresh === false || num(next.mqtt?.world_age_s, num(next.mqtt?.last_message_age_s)) > 2
         ? "A HTTP elérhető, de az MQTT-adatút nem ad friss állapotot." : "";
@@ -530,7 +546,7 @@ async function poll() {
     transportError = `A műszerfal nem kap friss állapotot: ${error.message}`;
   } finally {
     document.body.classList.toggle("data-stale", Boolean(transportError));
-    const error = transportError || controlError;
+    const error = transportError || controlError || (state?.reset_error && `Az új futás indítása sikertelen: ${state.reset_error}`);
     if (error) showError(error); else $("error").hidden = true;
     if (transportError) markStale();
     if (state) settleParkingSetup(state);
@@ -540,15 +556,23 @@ async function poll() {
   }
 }
 function markStale() {
-    $("status-dot").className = "dot warning"; set("run-status", "Nincs friss adat");
-    const age = state?.mqtt?.world_age_s;
-    set("map-status", `Utolsó ismert állapot${Number.isFinite(age) ? ` · ${fmt(age)} s régi` : ""}`);
-    if ($("map-receipt-label")) set("map-receipt-label", "Nincs friss kapcsolat · a rajz korábbi mintát mutat");
-    if ($("sensor-state-tag")) set("sensor-state-tag", "Korábbi észlelés");
+  $("status-dot").className = "dot warning";
+  set("run-status", state?.resetting ? "Új futás indul" : "Nincs friss adat");
+  const hasWorld = Boolean(state?.world?.map);
+  const age = state?.mqtt?.world_age_s;
+  const displayedAge = Number.isFinite(age) ? age + Math.max(0, performance.now() - stateReceivedAt) / 1000 : null;
+  set("map-status", hasWorld ? `Utolsó ismert állapot${displayedAge == null ? "" : ` · ${fmt(displayedAge)} s régi`}` : "Első mintára vár");
+  if ($("map-receipt-label")) set("map-receipt-label", hasWorld
+    ? "A rajz az utolsó fogadott mintát mutatja" : "Még nincs fogadott világállapot");
+  if ($("sensor-state-tag")) set("sensor-state-tag", hasWorld ? "Korábbi észlelés" : "Még nincs minta");
+}
+const topbar = document.querySelector(".topbar");
+function updateHeaderOffset() {
+  if (topbar) document.documentElement.style.setProperty("--header-scroll-offset", `${topbar.getBoundingClientRect().height + 12}px`);
 }
 function updateNavigation() {
   const links = [...document.querySelectorAll('.topbar nav a[href^="#"]')];
-  const guide = (document.querySelector(".topbar")?.getBoundingClientRect().height || 0) + 80;
+  const guide = (topbar?.getBoundingClientRect().height || 0) + 80;
   let current = links[0];
   for (const link of links) {
     const target = document.querySelector(link.getAttribute("href"));
@@ -566,4 +590,6 @@ window.addEventListener("resize", updateNavigation);
 window.addEventListener("hashchange", updateNavigation);
 updateNavigation();
 if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+updateHeaderOffset();
+if (topbar) new ResizeObserver(updateHeaderOffset).observe(topbar);
 poll();

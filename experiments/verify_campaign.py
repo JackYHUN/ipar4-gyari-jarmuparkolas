@@ -9,7 +9,9 @@ from pathlib import Path
 import random
 import re
 
-from .latency_campaign import ROOT, consistent, describe_conditions, digest, paired_summary
+from .latency_campaign import (
+    METHOD_REVISION, POLL_S, ROOT, TIMEOUT_S, consistent, describe_conditions, digest, paired_summary,
+)
 
 
 def require(condition, message):
@@ -58,6 +60,38 @@ def validate_source_manifest(source):
                     for h in source.values()), "Hiányos vagy hibás forráslenyomat-jegyzék")
 
 
+def validate_method(plan):
+    revision = plan.get("method_revision")
+    # Schema 1 also covers the original 2 ms campaigns, which predate the revision field.
+    require(revision in (None, METHOD_REVISION), "Ismeretlen mérési módszerváltozat")
+    expected_poll_s = .002 if revision is None else POLL_S
+    require(plan.get("poll_interval_requested_s") == expected_poll_s
+            and plan.get("timeout_s") == TIMEOUT_S, "A terv nem egyezik a mérési módszer időzítésével")
+    return round(TIMEOUT_S * 1e9), revision is not None
+
+
+def verify_run_clock(directory, files, base, run, required):
+    name = f"{base}/clock.json"
+    if not required and name not in files:
+        return False
+    require(name in files, f"Hiányzó órakivonat: {run['run_id']}")
+    clock = read(directory / name)
+    message = f"Ellentmondó órakivonat: {run['run_id']}"
+    require(clock.get("run_id") == run["run_id"], message)
+    wall, model, dropped = (clock.get(key) for key in ("running_wall_s", "model_s", "dropped_model_s"))
+    require(all(type(value) in (float, int) and math.isfinite(value) and value >= 0
+                for value in (wall, model, dropped)) and model >= run["sim_time_s"], message)
+    ratio = clock.get("model_to_wall")
+    require(run["condition"] == "paused" or wall > 0, message)
+    if run["condition"] == "paused":
+        require(wall == model == dropped == 0 and ratio is None, message)
+    else:
+        # Wall time is rounded to six decimals in the file; the ratio uses the full value.
+        require(type(ratio) in (int, float) and math.isfinite(ratio) and ratio > 0
+                and math.isclose(model / ratio, wall, rel_tol=0.0, abs_tol=.500001e-6), message)
+    return True
+
+
 def snapshot_series(records):
     series = {"world": [], "coordinator": []}
     for record in records:
@@ -93,6 +127,7 @@ def verify(directory, historical=False):
             and summary["plan_sha256"] == digest(directory / "plan.json")
             and summary["source_sha256"] == plan["source_sha256"], "Terv és eredmény nem tartozik össze")
     validate_source_manifest(plan["source_sha256"])
+    timeout_ns, clock_required = validate_method(plan)
     mismatches = []
     for name, expected in plan["source_sha256"].items():
         path = (ROOT / name).resolve()
@@ -123,6 +158,7 @@ def verify(directory, historical=False):
 
     previous_utc = utc(plan["written_before_run_utc"])
     previous_ns = 0
+    verified_clocks = 0
     for index, run in enumerate(runs):
         run_id, pair, condition = run["run_id"], run["pair"], run["condition"]
         require(isinstance(run_id, str) and re.fullmatch(r"[0-9a-f]{10}", run_id), "Hibás futásazonosító")
@@ -148,6 +184,7 @@ def verify(directory, historical=False):
                 and run["sim_time_s"] >= max(row["model_time_s"] for row in sample)
                 and (run["sim_time_s"] == 0 if condition == "paused" else run["sim_time_s"] > 0),
                 f"Ellentmondó futásmetaadat: {run_id}")
+        verified_clocks += verify_run_clock(directory, files, base, run, clock_required or not historical)
         for offset, row in enumerate(sample):
             cycle, removal = divmod(offset, 2)
             operation = "remove" if removal else "spawn"
@@ -177,6 +214,7 @@ def verify(directory, historical=False):
             require(previous_ns <= start <= enqueued <= end and start <= request_ns <= ack_ns <= ack_received <= end + 1
                     and 0 <= row["max_poll_interval_ms"] <= (end - start) / 1e6,
                     f"Hibás monoton időrend: {row['request_id']}")
+            require(end - start <= timeout_ns, f"A mérési időkorlát túllépve: {row['request_id']}")
             require(endpoint_matches(series, row),
                     f"A nyers állapotminták nem támasztják alá a végpontot: {row['request_id']}")
             previous_ns = end
@@ -196,6 +234,7 @@ def verify(directory, historical=False):
             "operations_including_warmup": len(rows), "measured_operations": measured,
             "paired_analysis_units": pairs, "source_hashes_match": not mismatches,
             "different_current_files": mismatches, "raw_mqtt_records_match": True, "raw_endpoint_states_match": True,
+            "verified_run_clocks": verified_clocks,
             "statistics_reproduced": True}
 
 

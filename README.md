@@ -102,7 +102,9 @@ Saját virtuális környezettel:
 .\.venv\Scripts\python.exe -m tests.verify_frontend
 ```
 
-A második parancs valódi MQTT/HTTP integrációt ellenőriz. A harmadikhoz külön Node.js szükséges a PATH-on; a felületi JavaScriptet minimális DOM-mal ellenőrzi, nem valódi böngészővel. A modellteszt és a működő hálózati adatút bizonyítása külön feladat. A részletes ellenőrzési esetek az [ellenőrzési tervben](docs/ELLENORZESI_TERV.md), a magyarázat és a háromperces bemutató a [védési útmutatóban](docs/VEDESI_UTMUTATO.md) található. A tényleges teszteredményt az adott futás kimenete, illetve – ha létrejött – a `results/verification.json` rögzíti; ez a leírás önmagában nem sikerigazolás.
+A második parancs valódi MQTT/HTTP integrációt ellenőriz. A harmadikhoz külön Node.js szükséges a PATH-on; a felületi JavaScriptet minimális DOM-mal ellenőrzi, nem valódi böngészővel. A modellteszt és a működő hálózati adatút bizonyítása külön feladat. A részletes ellenőrzési esetek az [ellenőrzési tervben](docs/ELLENORZESI_TERV.md), a magyarázat és a háromperces bemutató a [védési útmutatóban](docs/VEDESI_UTMUTATO.md) található. A tényleges teszteredményt az adott futás kimenete, illetve – ha létrejött – a `results/verification.json` (ismételt futásnál az időbélyeges `results/verification-*.json`) rögzíti; ez a leírás önmagában nem sikerigazolás.
+
+A felületi ellenőrzés a létrehozott nyugta pontos útvonalát kiírja. Ha a `results/ui/design-v2/frontend-check.json` már létezik, új, sorszámozott fájlba ment, és megőrzi a korábbi nyugtát.
 
 A valódi böngészős próba rögzített Playwright-verzióval futtatható: Node.js 22 vagy 24, majd a projekt gyökerében npm ci és npx playwright install chromium. A `node tests/browser.cjs` valódi böngészős próbát indít. A `MINI_YARD_PYTHON` változóban megadható a virtuális környezet Pythonja. A teszt ideiglenes mappában fut saját HTTP- és MQTT-porttal.
 
@@ -112,7 +114,7 @@ Reprodukálás és a meglévő bizonyíték újraellenőrzése:
 
 ```powershell
 .\.venv\Scripts\python.exe -B -X utf8 -m experiments.latency_campaign
-.\.venv\Scripts\python.exe -B -X utf8 -m experiments.verify_campaign results/mqtt-campaign-2026-11-26-r8
+.\.venv\Scripts\python.exe -B -X utf8 -m experiments.verify_campaign results/mqtt-campaign-2026-11-26-r8 --historical
 .\.venv\Scripts\python.exe -B -X utf8 -m experiments.parking_campaign --output results/parkolas-sajat
 ```
 

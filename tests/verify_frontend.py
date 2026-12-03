@@ -52,7 +52,19 @@ def main():
     report["passed"] = passed
     target = ROOT / "results" / "ui" / "design-v2" / "frontend-check.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Keep prior receipts intact, including when two checks start simultaneously.
+    payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    candidate = target
+    index = 1
+    while True:
+        try:
+            with candidate.open("x", encoding="utf-8") as receipt:
+                receipt.write(payload)
+            target = candidate
+            break
+        except FileExistsError:
+            candidate = target.with_name(f"{target.stem}-{index}{target.suffix}")
+            index += 1
     print(json.dumps({"passed": passed, "checks_run": checks.get("checks_run", 0),
                       "receipt": str(target)}, ensure_ascii=False))
     for check in checks.get("checks", []):

@@ -31,6 +31,6 @@ jobs:
         with:
           name: verification
           path: |
-            results/verification.json
-            results/ui/design-v2/frontend-check.json
+            results/verification*.json
+            results/ui/design-v2/frontend-check*.json
           if-no-files-found: warn

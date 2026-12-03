@@ -953,7 +953,15 @@ def main():
                                "Nem statisztikai kampány és nem valós jármű biztonsági validálása."]}
     (ROOT / "results").mkdir(exist_ok=True)
     target = ROOT / "results" / ("verification.json" if successful else "verification-failed.json")
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Do not destroy an earlier successful or failed receipt.
+    payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    try:
+        with target.open("x", encoding="utf-8") as handle:
+            handle.write(payload)
+    except FileExistsError:
+        target = target.with_name(f"{target.stem}-{SESSION}{target.suffix}")
+        with target.open("x", encoding="utf-8") as handle:
+            handle.write(payload)
     print(f"\nBizonylat: {target}\nMért feltételek: {len(CHECKS)}; forrás változatlan: {unchanged}")
     return 0 if successful else 1
 

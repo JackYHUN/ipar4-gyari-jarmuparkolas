@@ -31,7 +31,10 @@ def main():
     parser.add_argument("--mqtt-port", type=int, default=19180)
     args = parser.parse_args()
     output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=True)
+    try:
+        output.mkdir(parents=True)
+    except FileExistsError:
+        parser.error(f"A felvételhez új kimeneti mappa szükséges: {output}")
     logging.basicConfig(level=logging.ERROR)
     config = json.loads((SOURCE / "config.json").read_text(encoding="utf-8"))
     app = Application(config, output, mqtt_port=args.mqtt_port, initially_paused=True)
@@ -153,7 +156,7 @@ def main():
         app.close()
     frame_path = output / "observer-frames.jsonl"
     frame_path.write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in frames), encoding="utf-8")
-    raw = {str(p.relative_to(output)): sha(p) for p in (output / "results").glob("*/*") if p.is_file()}
+    raw = {p.relative_to(output).as_posix(): sha(p) for p in sorted((output / "results").glob("*/*")) if p.is_file()}
     receipt = {"status": "PASS", "created_utc": datetime.now(timezone.utc).isoformat(),
                "scope": "Fresh live local TCP/MQTT run; snapshots rendered later from observer cache. Not a browser or camera recording.",
                "config": config, "mqtt_port": args.mqtt_port, "run_ids": run_ids,

@@ -9,7 +9,7 @@ nem vezérli. Nem módosítja az alkalmazás vezérlési algoritmusát.
 
 A kérdés az, hogy a normál telemetriaforgalom mellett mennyivel változik a kézi
 parkolófoglalás és -felszabadítás megfigyelt válaszideje. A referencia a
-szüneteltetett modell: a MQTT-kapcsolatok, az életjel és a koordinátor időszakos
+szüneteltetett modell. Az MQTT-kapcsolatok, az életjel és a koordinátor időszakos
 publikációi ilyenkor is működnek. A másik feltétel azonos konfigurációval, négyszeres
 modellidő-sebességgel fut. Ez a `dt = 0,1 s` konfigurációnál névlegesen negyven
 modelllépést jelent egy valós másodperc alatt, továbbá az érkező autók telemetriáját
@@ -24,6 +24,7 @@ az első olyan lekérdezés vége közötti valós idő, amelyben egyszerre telj
 2. A MQTT-ről megfigyelt világállapot a kívánt foglaltságot és statikus autót
    tartalmazza, illetve eltávolításkor már nem tartalmazza azt.
 3. A szintén MQTT-ről megfigyelt központi foglaltsági állapot egyezik ezzel.
+4. A megfigyelő friss, kapcsolt állapotot jelent a lekérdezéskor.
 
 A mértékegység milliszekundum, az óra `time.perf_counter_ns`. A mérés magában foglalja
 a kezelői sorba állítást, az alkalmazás ütemezését, a valódi TCP/MQTT-kérést és
@@ -45,7 +46,7 @@ alapállapottal indul; a hálózati előfizetések és az életjel létrejötté
 A futó feltételben a modellidő indulását is ellenőrzi. Ezután egy beállítási és
 eltávolítási bemelegítő ciklus történik, amely nem szerepel a becslésben.
 
-Feltételenként hat mért ciklus következik, ciklusonként a P08 helyre elhelyezéssel
+Alapbeállításban feltételenként egy mért ciklus következik, a P08 helyre elhelyezéssel
 és ugyanannak a statikus járműpéldánynak az eltávolításával. Az eredeti flotta
 első autója másik helyet kap, így a vizsgált helyet nem foglalja le. A program
 ellenőrzi, hogy a futó terhelési ablak végéig még nem parkolt le érkező autó.
@@ -64,7 +65,7 @@ el csendben a statisztikából.
 
 ## Statisztikai egység és bizonytalanság
 
-Egy feltételen belül a tizenkét művelet mediánja adja a blokk jellemző értékét.
+Egy feltételen belül az alapértelmezett két művelet mediánja adja a blokk jellemző értékét.
 Az elsődleges becslés a harminc páros különbség átlaga, mindig a futó feltétel
 mediánjából kivonva a szüneteltetett feltétel mediánját. Így egy alkalmazáspár
 egyforma súlyt kap; a több száz MQTT-üzenetet nem tekintjük több száz független
@@ -78,7 +79,7 @@ szemlélteti. A blokkfüggetlenség/felcserélhetőség feltevése csak közelí
 terhelése és a környezet lassú változása függést hagyhat. A randomizált sorrend
 csökkentheti a sorrendhatást, de ezt nem bizonyítja teljesen megszűntnek.
 
-A kívánt állapotot két milliszekundumos kért várakozásokkal kérdezzük le, de az
+A kívánt állapotot húsz milliszekundumos kért várakozásokkal kérdezzük le, de az
 operációs rendszer tovább késleltetheti az ébredést. A program minden műveletnél
 menti a tényleges legnagyobb lekérdezési időközt. A mért végpont az első sikeres
 lekérdezés, nem a belső állapotváltozás pontos pillanata. A nanomásodperces
@@ -98,7 +99,8 @@ A `results/campaign/<UTC-azonosító>/` mappában:
 - `operations.jsonl`: minden bemelegítő és mért művelet időadata, azonosítója,
   végállapot-ellenőrzése és a hozzá tartozó MQTT kérés/nyugta.
 - `raw/pair-*/<feltétel>/results/<run_id>/`: a módosítatlan alkalmazás teljes
-  MQTT-naplója és futási metaadatai.
+  MQTT-naplója, futási metaadatai és lezárási órakivonata (`clock.json`).
+  Az órakivonat `model_to_wall` mezője a mért modellidő és a valós futási idő aránya.
 - `summary.json`: páronkénti blokkmediánok, becslés, intervallum és leíró adatok.
 - `manifest.json`: a kimeneti fájlok SHA-256 lenyomatai. Ez sértetlenségi
   ellenőrzés, önmagában nem külső hitelesítés.
@@ -119,9 +121,13 @@ python -B -X utf8 -m experiments.verify_campaign results/campaign/<UTC-azonosít
 
 Ez ellenőrzi a fájllenyomatokat, a jelenlegi forrásegyezést, a teljes
 műveletszámot, az egyedi kérésazonosítókat, a műveletekhez csatolt kérés/nyugta
-egyezését a nyers MQTT-naplókkal, majd újraszámítja a páros becslést és a
-bootstrap-intervallumot. Ez a mérési nyugta belső konzisztenciájának ellenőrzése,
-nem független külső tanúsítás.
+egyezését a nyers MQTT-naplókkal és az öt másodperces műveleti határidőt. Az új
+módszerrel végzett kampányok minden futásához jegyzékelt órakivonat szükséges.
+Az ellenőrző megvizsgálja az órakivonat és a megfigyelt futás egyezését, majd
+újraszámítja a páros becslést és a bootstrap-intervallumot. A régebbi forrás
+kampányai a `--historical` kapcsolóval ellenőrizhetők, az eredmény feltünteti a
+forráseltérést és az ellenőrzött órakivonatok számát. Az ellenőrzés a mérési
+nyugta belső konzisztenciájára terjed ki.
 
 ## A helyenkénti egyeztetést tartalmazó kiadás mérése
 
@@ -225,4 +231,19 @@ előre kiírt terv és a javított mérőeszköz külön forráslenyomata tartoz
 
 ## 2026. november 26. – új mérési módszerváltozat
 
-A korábbi bekezdések történeti kampányokat írnak le. A november 26-i r6 és r7 próba megszakadt; az elsőnél a parkolás befejeződött a terhelési ablakban, a másodiknál elavult az adatút. A javított mérőeszköz a végponton friss, kapcsolt állapotot követel meg, a kért lekérdezési szünet 20 ms. Előre rögzített 30 pár, feltételenként egy bemelegítő és egy mért elhelyezési/eltávolítási ciklus: 120 mért és 120 bemelegítő művelet. A teljes kampány sikeres, a nyers rekordok és az újraszámítás egyeznek (183 fájl). Mediánok: 88,01 és 466,22 ms; átlagos páros blokkmedián-különbség 353,15 ms, 95%-os bootstrap-intervallum 310,29–391,15 ms. Ez nem igazol kontrollált sebességváltozást a korábbi kampányhoz képest. Új mérés: python -m experiments.latency_campaign; ellenőrzés: python -m experiments.verify_campaign results/mqtt-campaign-2026-11-26-r8.
+A november 26-i r6 és r7 próba megszakadt. Az elsőnél a parkolás befejeződött
+a terhelési ablakban, a másodiknál elavult az adatút. Az r8 kampány a fent
+leírt új módszer előre rögzített 30 párját tartalmazza. Feltételenként egy
+bemelegítő és egy mért ciklussal összesen 120 mért és 120 bemelegítő művelet
+készült. A szüneteltetett és futó feltétel megfigyelt mediánja 88,01 ms és
+466,22 ms. Az átlagos páros blokkmedián-különbség 353,15 ms, a 95%-os
+bootstrap-intervallum 310,29–391,15 ms. A futó feltétel legnagyobb megfigyelt
+lekérdezési időköze 104,05 ms volt.
+
+A korábbi, feltételenként hat mért ciklust és 2 ms kért lekérdezési szünetet
+használó kampányok eltérő mérési protokollt alkalmaztak. Az r8 nyers adatai
+a kiadási archívumban ellenőrizhetők:
+
+```powershell
+python -B -X utf8 -m experiments.verify_campaign results/mqtt-campaign-2026-11-26-r8 --historical
+```

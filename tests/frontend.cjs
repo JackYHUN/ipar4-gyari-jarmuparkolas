@@ -78,6 +78,7 @@ const sandbox = {
   AbortSignal, fetch: async () => { throw Error("No fixture response"); },
   ResizeObserver: class {observe() {}},
   Date: class extends Date { static now() { return fixtureNow; } },
+  performance: {now: () => fixtureNow},
 };
 vm.createContext(sandbox);
 assert(/\bpoll\(\);\s*$/.test(source), "Poll entry point must remain explicit for fixture isolation.");

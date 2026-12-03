@@ -29,6 +29,7 @@ from mini_yard.runtime import Application
 ROOT = Path(__file__).resolve().parents[1]
 POLL_S = 0.020
 TIMEOUT_S = 5.0
+METHOD_REVISION = "20 ms requested polling and short blocks; require fresh connected state at endpoint"
 
 
 def utc_now():
@@ -137,6 +138,7 @@ def measure_operation(app, pair, condition, cycle, operation, placement_id, warm
             "slot_id": "P08", "request_id": request_id, "placement_id": placement_id,
             "run_id": app.run_id}
     started_ns = time.perf_counter_ns()
+    deadline_ns = started_ns + round(TIMEOUT_S * 1e9)
     if operation == "spawn":
         del data["placement_id"]
     app.command(data)
@@ -144,7 +146,7 @@ def measure_operation(app, pair, condition, cycle, operation, placement_id, warm
     previous_poll_ns = started_ns
     max_poll_interval_ns = 0
     polls = 0
-    while time.perf_counter_ns() - started_ns < TIMEOUT_S * 1e9:
+    while time.perf_counter_ns() < deadline_ns:
         state = app.state()
         observed_ns = time.perf_counter_ns()
         max_poll_interval_ns = max(max_poll_interval_ns, observed_ns - previous_poll_ns)
@@ -152,6 +154,8 @@ def measure_operation(app, pair, condition, cycle, operation, placement_id, warm
         polls += 1
         if state.get("error"):
             raise RuntimeError(state["error"])
+        if observed_ns > deadline_ns:
+            break
         if state.get("ready") and state.get("connected") and consistent(state, request_id, placement_id, operation):
             # The live widget intentionally retains only 120 records. A slow
             # operation may outlive that window under telemetry load. Read the
@@ -252,10 +256,11 @@ def main():
             "interval": "95% percentile bootstrap, resample complete paired differences, 20000 resamples",
             "pair_count": args.pairs, "cycles_per_condition": args.cycles,
             "warmup_cycles_per_condition": 1, "operations_per_cycle": ["spawn_P08", "remove_P08"],
-            "count_rationale": "30 independently reinitialized pairs is a bounded exploratory campaign; no guaranteed power or precision is asserted",
+            "count_rationale": f"{args.pairs} reinitialized pairs form a bounded exploratory campaign; "
+                               "no guaranteed power or precision is asserted",
             "failure_rule": "5 s timeout, rejected control, invalid or completed-load state aborts entire campaign; do not silently drop failed operations",
             "poll_interval_requested_s": POLL_S, "timeout_s": TIMEOUT_S,
-            "method_revision": "20 ms requested polling and short blocks; require fresh connected state at endpoint",
+            "method_revision": METHOD_REVISION,
             "startup": "excluded; wait for all observed state and heartbeat; one spawn/remove warmup cycle",
             "evidence_lookup": "full durable MQTT JSONL after timing endpoint; never the 120-record live widget cache",
             "seed": args.seed, "order": order, "config": config,

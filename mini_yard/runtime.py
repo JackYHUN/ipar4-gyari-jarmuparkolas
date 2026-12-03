@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .mqtt_bus import Bus
 CONTROL_EVENT_TYPES = {"pedestrian_on", "pedestrian_off", "sensor_failure_on", "sensor_failure_off"}
 CONTROL_EVENT_RETRY_S = 0.5
 CONTROL_EVENT_LIMIT = 256
+STATE_MAX_AGE_S = 2
 
 
 class RuntimeUnavailable(RuntimeError):
@@ -42,6 +44,9 @@ class Application:
         self._control_events = deque()
         self.error = None
         self.state_cache = {}
+        self.state_cached_at = 0.0
+        self.reset_error = None
+        self.reset_error_id = 0
 
     def start(self):
         self.broker.start()
@@ -53,49 +58,68 @@ class Application:
         self.thread = threading.Thread(target=self._work, name="mini-runtime", daemon=True)
         self.thread.start()
 
-    def _new_run(self):
-        with self.lock:
-            self.state_cache = {"run_id": getattr(self, "run_id", None), "ready": False}
-        self._finish_control_events()
+    def _close_run(self):
+        if getattr(self, "log", None) and not self.log.closed:
+            self._finish_control_events()
         for bus in self.buses:
             bus.close()
-        if getattr(self, "log", None):
-            self._write_clock()
-            self.log.close()
+        if getattr(self, "log", None) and not self.log.closed:
+            try:
+                self._write_clock()
+            finally:
+                self.log.close()
         self.buses = []
-        # A futás és a hozzá tartozó kéréskeret együtt váltson. A HTTP-szál
-        # az MQTT-kliensek újraindulása közben is fogadhat kezelői kérést.
+
+    def _new_run(self):
         with self.lock:
-            self.run_id = uuid.uuid4().hex[:10]
-            self._setup_controls = {}
-            self._setup_by_slot = {}
-            self.state_cache = {"run_id": self.run_id, "ready": False}
-        self.world = World(self.config, self.run_id)
-        self.coordinator = Coordinator(self.config, self.run_id)
+            self.reset_error = None
+            self.state_cache = dict(self.state_cache, ready=False, resetting=True, reset_error=None)
+        run_id = uuid.uuid4().hex[:10]
+        world = World(self.config, run_id)
+        coordinator = Coordinator(self.config, run_id)
         key = secrets.token_bytes(32)
-        self.vehicle_bus = Bus(self.mqtt_port, self.run_id, "vehicle", ["commands/+", "service/heartbeat"], key)
-        self.service_bus = Bus(self.mqtt_port, self.run_id, "parking", ["requests/parking", "requests/parking_setup", "events"], key)
+        vehicle_bus = Bus(self.mqtt_port, run_id, "vehicle", ["commands/+", "service/heartbeat"], key)
+        service_bus = Bus(self.mqtt_port, run_id, "parking", ["requests/parking", "requests/parking_setup", "events"], key)
         # Az aMQTT 0.11.3 a feliratkozói QoS alapján továbbíthat, ezért a
         # sűrű minták külön QoS 0 szűrőt kapnak, nem egy QoS 1 wildcardot.
-        self.observer_bus = Bus(self.mqtt_port, self.run_id, "observer", [
+        observer_bus = Bus(self.mqtt_port, run_id, "observer", [
             ("world", 0), ("coordinator", 0), ("telemetry/+", 0),
             ("events", 1), ("requests/+", 1), ("commands/+", 1),
             ("service/heartbeat", 1),
         ], key)
-        # Observer subscribes first so the first model publication can also be recorded.
-        for bus in (self.observer_bus, self.vehicle_bus, self.service_bus):
-            self.buses.append(bus)
-            bus.start()
-        directory = self.root / "results" / self.run_id
-        directory.mkdir(parents=True, exist_ok=False)
-        new_log_path = directory / "mqtt.jsonl"
-        new_log = new_log_path.open("w", encoding="utf-8", buffering=1)
-        with self.lock:
-            self.log_path, self.log = new_log_path, new_log
-        metadata = {"run_id": self.run_id, "created_utc": datetime.now(timezone.utc).isoformat(),
-                    "config": self.config, "mqtt_port": self.mqtt_port,
-                    "origin": "AI segítséggel készített oktatási demonstrátor"}
-        (directory / "run.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        # A régi futás az új adatút és napló előkészítéséig megmarad.
+        buses = [observer_bus, vehicle_bus, service_bus]
+        with ExitStack() as pending:
+            try:
+                for bus in buses:
+                    if self.stop.is_set():
+                        raise RuntimeUnavailable("Az alkalmazás leáll")
+                    pending.callback(bus.close)
+                    bus.start()
+                if self.stop.is_set():
+                    raise RuntimeUnavailable("Az alkalmazás leáll")
+                directory = self.root / "results" / run_id
+                directory.mkdir(parents=True, exist_ok=False)
+                log_path = directory / "mqtt.jsonl"
+                log = pending.enter_context(log_path.open("w", encoding="utf-8", buffering=1))
+                metadata = {"run_id": run_id, "created_utc": datetime.now(timezone.utc).isoformat(),
+                            "config": self.config, "mqtt_port": self.mqtt_port,
+                            "origin": "AI segítséggel készített oktatási demonstrátor"}
+                (directory / "run.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+            except (OSError, RuntimeError) as error:
+                raise RuntimeUnavailable(str(error)) from error
+            self._close_run()
+            with self.lock:
+                self.run_id = run_id
+                self._setup_controls = {}
+                self._setup_by_slot = {}
+                self.log_path, self.log = log_path, log
+                self.buses = buses
+                self.state_cache = {"run_id": run_id, "ready": False, "resetting": False,
+                                    "reset_error": None, "reset_error_id": self.reset_error_id}
+            pending.pop_all()
+        self.world, self.coordinator = world, coordinator
+        self.vehicle_bus, self.service_bus, self.observer_bus = vehicle_bus, service_bus, observer_bus
         self.flags = dict(pedestrian=False, sensor_failure=False, link_failure=False)
         self.events, self.messages = deque(maxlen=80), deque(maxlen=120)
         self.observed_world, self.observed_coordinator = {}, {}
@@ -115,6 +139,18 @@ class Application:
         self.run_completed = False
         self.vehicle_bus.publish("world", self.world.snapshot(), qos=0)
         self.service_bus.publish("coordinator", self.coordinator.snapshot(), qos=0)
+
+    def _can_control(self, now):
+        state = self.state_cache
+        return (state.get("ready") and self._cached_feed_is_fresh(now)
+                and not self.stop.is_set() and getattr(self, "thread", None)
+                and self.thread.is_alive() and all(bus.ready.is_set() for bus in self.buses))
+
+    def _cached_feed_is_fresh(self, now):
+        mqtt = self.state_cache.get("mqtt")
+        return (mqtt and mqtt["fresh"] and self.observer_bus.ready.is_set()
+                and max(mqtt["world_age_s"], mqtt["coordinator_age_s"])
+                + max(0, now - self.state_cached_at) <= STATE_MAX_AGE_S)
 
     def command(self, data):
         action = data.get("action")
@@ -152,8 +188,7 @@ class Application:
         with self.lock:
             if data.get("run_id", self.run_id) != self.run_id:
                 raise ValueError("A futásazonosító megváltozott; frissítsd a nézetet")
-            if (not self.state_cache.get("ready") or not getattr(self, "thread", None)
-                    or not self.thread.is_alive() or not all(b.ready.is_set() for b in self.buses)):
+            if not self._can_control(time.perf_counter()):
                 raise RuntimeUnavailable("Az alkalmazás vagy az MQTT-adatút még nem áll készen")
             if setup:
                 identity = (slot_id, operation, placement_id)
@@ -195,7 +230,12 @@ class Application:
                 continue
             action = data["action"]
             if action == "reset":
-                self._new_run()
+                try:
+                    self._new_run()
+                except RuntimeUnavailable as error:
+                    self.reset_error = f"Az új futás nem indult el: {error}"
+                    self.reset_error_id += 1
+                    continue
                 self.paused = True
             elif action in ("pause", "resume"):
                 self.paused = action == "pause"
@@ -368,12 +408,13 @@ class Application:
         world_age = None if self.last_world is None else max(0, now - self.last_world)
         coordinator_age = None if self.last_coordinator is None else max(0, now - self.last_coordinator)
         fresh = (self.observer_bus.ready.is_set() and world_age is not None
-                 and coordinator_age is not None and max(world_age, coordinator_age) <= 2)
+                 and coordinator_age is not None and max(world_age, coordinator_age) <= STATE_MAX_AGE_S)
         clients = {b.role: b.ready.is_set() for b in self.buses}
         cache = {
             "run_id": self.run_id, "sim_time": self.observed_world.get("sim_time", 0),
             "paused": self.paused, "speed": self.speed, "connected": self._connected(now),
             "ready": not self.error and fresh and all(clients.values()), "config": dict(self.config),
+            "resetting": False, "reset_error": self.reset_error, "reset_error_id": self.reset_error_id,
             "clock": self._clock_snapshot(),
             "mqtt": {"port": self.mqtt_port, "published": sum(b.published for b in self.buses),
                      "received": self.observer_bus.received, "invalid": sum(b.invalid for b in self.buses),
@@ -390,6 +431,7 @@ class Application:
         # ciklusban a teljes 120 rekordos naplóablakot mélymásolni.
         with self.lock:
             self.state_cache = cache
+            self.state_cached_at = now
 
     def _work(self):
         previous = time.perf_counter()
@@ -448,8 +490,27 @@ class Application:
         # A közzétett pillanatkép a következő frissítéskor lecserélődik,
         # nem helyben módosul. A hívó továbbra is leválasztott másolatot kap.
         with self.lock:
-            snapshot = self.state_cache
-        return copy.deepcopy(snapshot)
+            cached = self.state_cache
+            now = time.perf_counter()
+            elapsed = max(0, now - self.state_cached_at)
+            fresh = bool(self._cached_feed_is_fresh(now))
+            clients = {b.role: b.ready.is_set() for b in self.buses}
+        # Cached containers are replaced rather than mutated. Copy outside the
+        # lock so a large JSON export cannot stall the scheduler's state update.
+        snapshot = copy.deepcopy(cached)
+        mqtt = snapshot.get("mqtt")
+        if mqtt:
+            for key in ("world_age_s", "coordinator_age_s", "heartbeat_age_s", "last_message_age_s"):
+                if mqtt.get(key) is not None:
+                    mqtt[key] += elapsed
+            mqtt["fresh"] = fresh
+            if not fresh:
+                snapshot["ready"] = False
+            if not snapshot.get("resetting"):
+                mqtt["clients"] = clients
+                if not clients or not all(clients.values()):
+                    snapshot["ready"] = False
+        return snapshot
 
     def export_source(self):
         # Capture the file and byte limit together, even if a reset follows.
@@ -469,9 +530,7 @@ class Application:
         self.stop.set()
         if getattr(self, "thread", None):
             self.thread.join(timeout=8)
-        for bus in self.buses:
-            bus.close()
-        if getattr(self, "log", None) and not self.log.closed:
-            self._write_clock()
-            self.log.close()
-        self.broker.close()
+        try:
+            self._close_run()
+        finally:
+            self.broker.close()

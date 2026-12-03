@@ -64,6 +64,19 @@ async function main() {
         });
       }), `Parking phase clipped at ${width}px`);
     }
+    await page.setViewportSize({width:390,height:720});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    const mobileCar = page.locator("#yard [data-car='CAR02']");
+    await mobileCar.focus();
+    await mobileCar.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "car-select");
+    assert.equal(await page.locator("#car-select").inputValue(), "CAR02");
+    await page.waitForFunction(() => {
+      const header = document.querySelector(".topbar").getBoundingClientRect();
+      const inspector = document.querySelector(".inspector").getBoundingClientRect();
+      return inspector.top >= header.bottom;
+    });
+    await page.setViewportSize({width:1280,height:720});
     const ax = await page.context().newCDPSession(page);
     const { nodes } = await ax.send("Accessibility.getFullAXTree");
     assert.ok(nodes.some(n => !n.ignored && n.role?.value === "button" && n.name?.value?.startsWith("CAR01 –")));

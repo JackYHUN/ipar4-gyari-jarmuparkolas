@@ -12,7 +12,8 @@ import hashlib
 import json
 import math
 import subprocess
-from pathlib import Path
+from functools import lru_cache
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,11 +32,13 @@ STATE = {"waiting": "Indulásra vár", "requesting": "Parkolóhelyet kér", "dri
 COLORS = {"free": ("#edf7f1", "#80a98f"), "reserved": ("#e4effc", "#6492c7"), "occupied": ("#dfe7ec", "#8ca3b0")}
 FONT = Path("C:/Windows/Fonts/arial.ttf")
 BOLD = Path("C:/Windows/Fonts/arialbd.ttf")
-_fonts = {}
 
 
+@lru_cache(maxsize=None)
 def font(size, bold=False):
-    return _fonts.setdefault((size, bold), ImageFont.truetype(str(BOLD if bold else FONT), size))
+    arial = BOLD if bold else FONT
+    fallback = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+    return ImageFont.truetype(str(arial) if arial.is_file() else fallback, size)
 
 
 def text(draw, xy, value, size=18, color=INK, bold=False):
@@ -66,6 +69,44 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def load_capture(evidence):
+    """Verify the capture files and read their observer snapshots."""
+    evidence = evidence.resolve()
+    receipt = json.loads((evidence / "capture.json").read_text(encoding="utf-8"))
+    if receipt.get("status") != "PASS":
+        raise ValueError("A felvételi jegyzék nem igazol befejezett rögzítést.")
+    verified = set()
+    for name, digest in receipt["evidence_sha256"].items():
+        # Older Windows receipts stored backslashes. New receipts use POSIX paths.
+        relative = PurePosixPath(name.replace("\\", "/"))
+        path = (evidence / relative).resolve()
+        if (PureWindowsPath(name).drive or relative.is_absolute() or ".." in relative.parts
+                or not path.is_relative_to(evidence) or path in verified):
+            raise ValueError(f"Érvénytelen bizonyítékútvonal: {name}")
+        if sha(path) != digest:
+            raise ValueError(f"Eltérő fájllenyomat: {name}")
+        verified.add(path)
+    frame_path = evidence / "observer-frames.jsonl"
+    if frame_path not in verified:
+        raise ValueError("A megfigyelő mintái hiányoznak a fájllenyomatok közül.")
+    frames = [json.loads(line) for line in frame_path.read_text(encoding="utf-8").splitlines()]
+    times = [frame["capture_elapsed_s"] for frame in frames]
+    if (not times or len(frames) != receipt["frame_count"]
+            or any(not math.isfinite(t) or t < 0 for t in times) or times != sorted(times)):
+        raise ValueError("A megfigyelő mintáinak száma vagy időrendje hibás.")
+    run_ids = receipt["run_ids"]
+    if (not isinstance(run_ids, list) or not run_ids or
+            len(set(run_ids)) != len(run_ids) or
+            any(not isinstance(run, str) or not run or
+                not all(c in "0123456789abcdef" for c in run) for run in run_ids)):
+        raise ValueError("Invalid run identifiers")
+    required = {(evidence / "results" / run / name).resolve()
+                for run in run_ids for name in ("clock.json", "mqtt.jsonl", "run.json")}
+    if not required.issubset(verified) or {f["state"]["run_id"] for f in frames} != set(run_ids):
+        raise ValueError("Incomplete or inconsistent run evidence")
+    return receipt, frames, times
+
+
 def title_image(end=False):
     im = Image.new("RGB", (1280, 720), BG)
     d = ImageDraw.Draw(im)
@@ -85,19 +126,26 @@ def title_image(end=False):
         text(d, (80, 526), "A logok, a forráskód és a videó hash-e külön ellenőrzési jegyzékben.", 22, MUTED)
     else:
         text(d, (80, 225), "Gyártósortól a parkolóhelyig", 37, INK, True)
-        wrap(d, (80, 292), "Ez a felvétel friss, valódi MQTT-futás megfigyelőjének mentett állapotait játssza vissza. A kirajzolt pozíciók között nincs interpoláció.", 1070, 25)
+        wrap(d, (80, 292), "A felvétel valódi MQTT-futás megfigyelőjének mentett állapotait játssza vissza. A kirajzolt pozíciók között nincs interpoláció.", 1070, 25)
         wrap(d, (80, 405), "A grafika technikai rekonstrukció. A járművek és érzékelők szimuláltak; böngészős képernyő- és fizikai kamerafelvétel nem készült.", 1070, 23, MUTED)
         text(d, (80, 535), "Alaphelyzet → zebra → érzékelőhiba → életjelhiba → telített parkoló", 22, TEAL, True)
     text(d, (65, 654), "Oktatási modell · önálló beparkolás · idealizált érzékelés és hibamegállás", 20, MUTED)
     return im
 
 
+def focused_car(cars, phase):
+    if phase.startswith(("6a  ", "6b  ", "9  ")):
+        car01 = next((car for car in cars if car["id"] == "CAR01"), None)
+        if car01:
+            return car01
+    return next((car for car in cars if car["state"] not in ("waiting", "parked")), cars[0])
+
+
 def render(frame, elapsed, total):
     s = frame["state"]
     world = s["world"]
     cars = world.get("cars", [])
-    chosen = cars[0] if frame["phase"].startswith(("6a", "6b")) else next(
-        (c for c in cars if c["state"] not in ("waiting", "parked")), cars[0])
+    chosen = focused_car(cars, frame["phase"])
     im = Image.new("RGB", (1280, 720), BG)
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, 1280, 100), fill=NAVY)
@@ -229,17 +277,13 @@ def main():
     parser.add_argument("--ffmpeg",type=Path,required=True)
     args=parser.parse_args()
     evidence=args.capture.resolve()
-    receipt=json.loads((evidence/"capture.json").read_text(encoding="utf-8"))
-    assert receipt["status"]=="PASS"
-    for name,digest in receipt["evidence_sha256"].items():
-        assert sha(evidence/name)==digest, name
-    frames=[json.loads(line) for line in (evidence/"observer-frames.jsonl").read_text(encoding="utf-8").splitlines()]
-    times=[f["capture_elapsed_s"] for f in frames]
-    assert times==sorted(times)
+    receipt, frames, times = load_capture(evidence)
     duration=times[-1]
     fps=12
+    if any(p.exists() for p in (args.output, args.output.with_suffix(".png"), args.output.with_suffix(".json"))):
+        raise FileExistsError("Choose a new output filename; existing evidence is preserved.")
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    command=[str(args.ffmpeg),"-hide_banner","-loglevel","error","-y","-f","rawvideo","-vcodec","rawvideo","-s","1280x720","-pix_fmt","rgb24","-r",str(fps),"-i","-","-an","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(args.output)]
+    command=[str(args.ffmpeg),"-hide_banner","-loglevel","error","-n","-f","rawvideo","-vcodec","rawvideo","-s","1280x720","-pix_fmt","rgb24","-r",str(fps),"-i","-","-an","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(args.output)]
     process=subprocess.Popen(command,stdin=subprocess.PIPE)
     count=0
     def emit(im):
@@ -258,10 +302,10 @@ def main():
         for _ in range(fps*7):emit(title_image(True))
     finally:
         process.stdin.close()
-    assert process.wait()==0
-    decode=subprocess.run([str(args.ffmpeg),"-hide_banner","-loglevel","error","-i",str(args.output),"-f","null","-"],capture_output=True)
-    assert decode.returncode==0,decode.stderr.decode(errors="replace")
-    output={"status":"PASS","scope":"Labelled graphical replay of fresh actual MQTT observer snapshots; last snapshot held, no position interpolation; not physical camera/browser recording.",
+    if process.wait() != 0:
+        raise RuntimeError("Az FFmpeg nem tudta elkészíteni a videót.")
+    subprocess.run([str(args.ffmpeg),"-hide_banner","-loglevel","error","-i",str(args.output),"-f","null","-"],check=True)
+    output={"status":"PASS","scope":"Labelled graphical replay of actual MQTT observer snapshots; last snapshot held, no position interpolation; not physical camera/browser recording.",
             "capture_receipt":"capture.json","capture_receipt_sha256":sha(evidence/"capture.json"),
             "video_file":args.output.name,"video_sha256":sha(args.output),"size":[1280,720],"fps":fps,"frames":count,"duration_s":count/fps,
             "full_decode_check":"PASS","render_source_sha256":sha(Path(__file__)),"capture_duration_s":duration,"run_ids":receipt["run_ids"],

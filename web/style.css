@@ -61,7 +61,7 @@ button:disabled { cursor: wait; opacity: .6; }
 .topbar nav a:hover { color: white; background: #ffffff0b; }
 .topbar nav a.is-active { color: #d5fff3; background: #2d665b55; border-color: #578c7859; }
 main { max-width: 1536px; margin: auto; padding: 24px 28px 0; }
-#main, #evidence, .inspector { scroll-margin-top: 94px; }
+#main, #evidence, .inspector { scroll-margin-top: var(--header-scroll-offset, 94px); }
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 20px; }
 .eyebrow { margin: 0 0 7px; font-size: 10px; font-weight: 750; letter-spacing: 1.5px; color: var(--muted); }
 .page-heading .eyebrow { color: var(--teal); }
@@ -286,7 +286,7 @@ body.embed main { padding: 20px 18px 0; }
   .topbar { flex-wrap: wrap; gap: 10px 18px; min-height: 70px; }
   .topbar nav { order: 3; flex-basis: 100%; margin: 0 -5px -6px; gap: 7px; }
   .topbar nav a { font-size: 12px; padding: 8px 12px; }
-  #main, #evidence, .inspector { scroll-margin-top: 144px; }
+  #main, #evidence, .inspector { scroll-margin-top: var(--header-scroll-offset, 144px); }
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "map" "inspector" "setup" "fleet" "controls"; }
   .parked-setup-card { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; }
   .parked-setup-heading .kpi-icon { display: grid; }
