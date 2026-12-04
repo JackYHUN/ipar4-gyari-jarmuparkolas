@@ -266,16 +266,16 @@ async function main() {
     await page.waitForFunction(run => document.querySelector("#run-id").textContent !== "#" + run, fault.run_id);
     assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
     await clearByKeyboardAndVerify("diagnostic-check");
-    await page.route("**/api/state", async route => {
-      const live = await route.fetch();
-      const state = await live.json();
-      state.ready = false;
-      state.mqtt.world_age_s = 99;
-      await route.fulfill({json:state});
-    });
-    await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Nincs friss adat");
+    // Make the stale-data test start with a real, received map for the new run.
+    // A reset can briefly expose the new run ID before its first MQTT sample.
+    const fresh = await waitForObservedState(sample => sample.run_id !== fault.run_id
+      && sample.ready && sample.world.map, "first MQTT map after reset");
+    await page.route("**/api/state", route => route.fulfill({
+      json:{...fresh, ready:false, mqtt:{...fresh.mqtt, world_age_s:99}},
+    }));
+    await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Nincs friss adat"
+      && document.querySelector("#map-status").textContent.includes("99.0 s régi"));
     assert.equal(await page.locator("#play").isDisabled(), true);
-    assert.match(await page.locator("#map-status").textContent(), /99\.0 s régi/);
     assert.deepEqual(pageErrors, []);
     process.stdout.write("Chromium OK: 320/390/1280 px, fázissor, AX, billentyűzet, futásváltás, MQTT-parkolás, két külön futás összehasonlítása, frissesség.\n");
   } finally {
