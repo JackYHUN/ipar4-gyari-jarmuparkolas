@@ -246,8 +246,26 @@ async function main() {
       await pinB.click();
       assert.equal(await row("CAR01 ideje").getByRole("cell").last().textContent(), label);
     }
-    await page.locator("#comparison-clear").click();
-    assert.equal(await page.locator("#comparison-output").isVisible(), false);
+    async function clearByKeyboardAndVerify(target) {
+      await page.setViewportSize({width:320,height:500});
+      const clear = page.locator("#comparison-clear");
+      await clear.evaluate(el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 135));
+      await clear.focus();
+      await clear.press("Enter");
+      assert.equal(await page.locator("#comparison-output").isVisible(), false);
+      await page.waitForFunction(target => {
+        const active = document.activeElement;
+        const bounds = active.getBoundingClientRect();
+        return active.id === target && bounds.top >= document.querySelector(".topbar").getBoundingClientRect().bottom
+          && bounds.bottom <= innerHeight;
+      }, target, {timeout:3000});
+    }
+    await clearByKeyboardAndVerify("comparison-pin-a");
+    await pinA.click();
+    await page.locator("#reset").click();
+    await page.waitForFunction(run => document.querySelector("#run-id").textContent !== "#" + run, fault.run_id);
+    assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
+    await clearByKeyboardAndVerify("diagnostic-check");
     await page.route("**/api/state", async route => {
       const live = await route.fetch();
       const state = await live.json();

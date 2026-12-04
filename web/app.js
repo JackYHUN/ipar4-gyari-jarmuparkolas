@@ -240,8 +240,13 @@ $("comparison-pin-b").addEventListener("click", () => pinComparison("b"));
 $("comparison-clear").addEventListener("click", () => {
   comparison.a = comparison.b = null;
   renderComparison("A rögzített futások törölve.");
-  if (!$("diagnostic-result").hidden) $("comparison-pin-a").focus({preventScroll:true});
-  else $("diagnostic-check").focus({preventScroll:true});
+  const pin = $("comparison-pin-a");
+  const target = !$("diagnostic-result").hidden && !pin.disabled ? pin : $("diagnostic-check");
+  target.focus({preventScroll:true});
+  const rect = target.getBoundingClientRect();
+  const headerBottom = document.querySelector(".topbar").getBoundingClientRect().bottom;
+  if (rect.top < headerBottom || rect.bottom > window.innerHeight)
+    target.scrollIntoView({block:"center", behavior:"auto"});
 });
 $("play").addEventListener("click", () => control(state?.paused ? "resume" : "pause"));
 $("reset").addEventListener("click", () => control("reset"));
