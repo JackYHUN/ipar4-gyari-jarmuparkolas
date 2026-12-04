@@ -16,6 +16,7 @@ DEFAULT_CONFIG = {
     "acceleration_mps2": 1.5, "braking_mps2": 2.0,
     "sensor_range_m": 15.0, "heartbeat_timeout_s": 1.0,
 }
+MAX_CARS = 10
 MIN_DT = 0.025
 HEARTBEAT_PERIOD = 0.2
 MIN_HEARTBEAT_TIMEOUT = 3 * HEARTBEAT_PERIOD
@@ -52,7 +53,7 @@ def _config(config):
     if unknown:
         raise ValueError(f"Ismeretlen konfigurációs mező: {', '.join(sorted(map(str, unknown)))}")
     result = DEFAULT_CONFIG | config
-    for key, upper in (("car_count", 6), ("slot_count", 8)):
+    for key, upper in (("car_count", MAX_CARS), ("slot_count", 8)):
         if type(result[key]) is not int or not 1 <= result[key] <= upper:
             raise ValueError(f"{key}: 1..{upper} egész érték szükséges")
     ranges = {"dt": (MIN_DT, 0.1), "heartbeat_timeout_s": (round(MIN_HEARTBEAT_TIMEOUT, 2), 60),
@@ -128,8 +129,10 @@ class World(_Producer):
     def __init__(self, config, run_id):
         super().__init__(config, run_id)
         self.slots = _slots(self.config["slot_count"])
+        # Keep every waiting vehicle inside the yard, including an overloaded queue.
+        queue_gap = min(6.0, 52.0 / max(1, self.config["car_count"] - 1))
         self.cars = [{"id": f"CAR{i + 1:02d}", "car_id": f"CAR{i + 1:02d}",
-                      "x": 8 + 6 * i, "y": 35,
+                      "x": 8 + queue_gap * i, "y": 35,
                       "heading": 0.0, "speed": 0.0, "state": "waiting",
                       "slot_id": None, "reservation_id": None, "request_id": None,
                       "route": [], "distance_m": 0.0, "reason": "Indulásra vár.",

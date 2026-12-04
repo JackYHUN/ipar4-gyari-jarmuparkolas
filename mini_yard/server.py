@@ -20,7 +20,8 @@ HTTP_CONNECTION_LIMIT = 16
 HTTP_IO_TIMEOUT_S = 5
 HTTP_HEADER_TIMEOUT_S = 5
 HTTP_BODY_TIMEOUT_S = 3
-DASHBOARD_TRACE_LIMIT_BYTES = 16 * 1024 * 1024
+DASHBOARD_TRACE_LIMIT_MIB = 96
+DASHBOARD_TRACE_LIMIT_BYTES = DASHBOARD_TRACE_LIMIT_MIB * 1024 * 1024
 
 
 def trace_snapshot(path, size):
@@ -195,7 +196,7 @@ def make_server(app, port):
             if kind == "diagnostics":
                 if size > DASHBOARD_TRACE_LIMIT_BYTES:
                     return self.send(413, json.dumps({"error": (
-                        "A napló nagyobb 16 MiB-nál. Exportáld MQTT JSONL-ként, "
+                        f"A napló nagyobb {DASHBOARD_TRACE_LIMIT_MIB} MiB-nál. Exportáld MQTT JSONL-ként, "
                         "és futtasd a parancssori ellenőrzőt."
                     )}, ensure_ascii=False))
                 try:

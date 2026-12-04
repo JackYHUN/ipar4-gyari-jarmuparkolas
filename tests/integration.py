@@ -934,16 +934,16 @@ class RealMqttHttpIntegration(unittest.TestCase):
 
     def test_20z_fleet_count_changes_only_at_reset_and_is_reported_in_metadata(self):
         old = self.state()
-        for bad in (0, 7, True, 2.5, "6", None):
+        for bad in (0, 11, True, 2.5, "10", None):
             with self.subTest(value=bad), self.assertRaises(HTTPError) as caught:
                 self.request("/api/control", {"action":"reset", "run_id":old["run_id"], "car_count":bad})
             self.assertEqual(caught.exception.code, 400)
         with self.assertRaises(HTTPError) as caught:
-            self.request("/api/control", {"action":"resume", "run_id":old["run_id"], "car_count":6})
+            self.request("/api/control", {"action":"resume", "run_id":old["run_id"], "car_count":10})
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.state()["run_id"], old["run_id"])
         self.assertEqual(self.state()["config"]["car_count"], old["config"]["car_count"])
-        for count in (1, 6):
+        for count in (1, 8, 10):
             before = self.state()["run_id"]
             self.control("reset", run_id=before, car_count=count)
             state = self.wait_for(lambda s: s.get("ready") and s["run_id"] != before

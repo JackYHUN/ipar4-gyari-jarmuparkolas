@@ -65,7 +65,7 @@ class DashboardDiagnosticsTest(unittest.TestCase):
             urlopen(self.url, timeout=4)
         with caught.exception as response:
             self.assertEqual(response.code, 413)
-            self.assertIn("16 MiB", json.load(response)["error"])
+            self.assertIn("96 MiB", json.load(response)["error"])
 
     def assert_log_error(self):
         with self.assertRaises(HTTPError) as caught:

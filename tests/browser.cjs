@@ -268,20 +268,28 @@ async function main() {
     assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
     await clearByKeyboardAndVerify("diagnostic-check");
     const countSelect = page.getByLabel("Autók az új futásban");
-    await countSelect.selectOption("6");
+    await countSelect.selectOption("10");
     const previous = await waitForObservedState(sample => sample.ready, "fresh sample before fleet selection");
     assert.equal(previous.config.car_count, 2);
-    assert.equal(await countSelect.inputValue(), "6");
+    assert.equal(await countSelect.inputValue(), "10");
     await page.locator("#reset").click();
     const larger = await waitForObservedState(sample => sample.run_id !== previous.run_id && sample.ready
-      && sample.world.cars.length === 6, "six-car reset");
-    assert.equal(larger.config.car_count, 6);
+      && sample.world.cars.length === 10, "ten-car reset");
+    assert.equal(larger.config.car_count, 10);
     assert.equal(larger.paused, true);
-    await page.waitForFunction(() => document.querySelector("#project-subtitle").textContent.startsWith("6 autó"));
+    await page.waitForFunction(() => document.querySelector("#project-subtitle").textContent.startsWith("10 autó"));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     await diagnostic.click();
     await page.waitForFunction(() => !document.querySelector("#diagnostic-result").hidden
-      && document.querySelector("#diagnostic-unobserved").textContent === "6");
+      && document.querySelector("#diagnostic-unobserved").textContent === "10");
+    await page.locator('[data-speed="4"]').click();
+    await page.locator("#play").click();
+    await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Parkoló megtelt", null, {timeout:75000});
+    assert.equal(await page.locator("#kpi-progress").textContent(), "6 autó helyre vár");
+    const saturated = await (await page.request.get(address + "api/state")).json();
+    assert.equal(saturated.world.metrics.completed, 4);
+    assert.equal(saturated.coordinator.slots.filter(slot => slot.state === "occupied").length, 4);
+    assert.ok(saturated.world.cars.filter(car => car.state !== "parked").every(car => car.slot_id === null && car.speed === 0));
     // Make the stale-data test start with a real, received map for the new run.
     // A reset can briefly expose the new run ID before its first MQTT sample.
     const fresh = await waitForObservedState(sample => sample.run_id !== fault.run_id

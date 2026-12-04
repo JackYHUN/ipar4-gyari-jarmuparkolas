@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .broker import LocalBroker
-from .model import HEARTBEAT_PERIOD, Coordinator, World
+from .model import HEARTBEAT_PERIOD, MAX_CARS, Coordinator, World
 from .mqtt_bus import Bus
 
 
@@ -177,8 +177,8 @@ class Application:
             fields.add("value")
         elif action == "reset":
             fields.add("car_count")
-            if "car_count" in data and (type(data["car_count"]) is not int or not 1 <= data["car_count"] <= 6):
-                raise ValueError("Az autók száma 1 és 6 közötti egész szám legyen")
+            if "car_count" in data and (type(data["car_count"]) is not int or not 1 <= data["car_count"] <= MAX_CARS):
+                raise ValueError(f"Az autók száma 1 és {MAX_CARS} közötti egész szám legyen")
         if data.keys() - fields:
             raise ValueError("A művelet ismeretlen mezőt tartalmaz")
         if setup:

@@ -139,4 +139,6 @@ A [Petri-hálós folyamatellenőrzés és válaszidő-diagnosztika](docs/PETRI_E
 
 ### Autószám módosítása a felületen
 
-Az **Autók az új futásban** mezőben 1–6 autó választható. Az **Új futás** gomb alkalmazza a választást; a jelenlegi futás közben nem változik. A választás a helyi alkalmazás leállításáig számít, a config.json változatlan.
+Az **Autók az új futásban** mezőben 1–10 autó választható. Az **Új futás** gomb alkalmazza a választást; a jelenlegi futás közben nem változik. A választás a helyi alkalmazás leállításáig számít, a config.json változatlan.
+
+A beállított autószám meghaladhatja a parkolóhelyek számát. A megtelt parkolóban a többi autó mozdulatlan marad és helyre vár. Ha például egy kézzel betett autót eltávolítasz, a következő várakozó megkaphatja a felszabadult helyet. A változatlanul telt parkoló mellett a futás nem lesz teljes.

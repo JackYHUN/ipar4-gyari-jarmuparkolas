@@ -317,8 +317,10 @@ function render() {
   const world = state.world || {}, cars = world.cars || [], slots = state.coordinator?.slots || [];
   const metrics = world.metrics || {}, active = cars.find(c => !["parked","waiting"].includes(c.state));
   const complete = num(metrics.completed) === cars.length && cars.length > 0;
-  set("run-status", state.paused ? "Szüneteltetve" : complete ? "Futás befejezve" : !state.connected ? "Szívverés hiányzik" : "Fut a szimuláció");
-  $("status-dot").className = `dot ${state.paused ? "muted" : !state.connected ? "warning" : ""}`;
+  const capacityWait = !complete && active?.state === "requesting" && slots.length > 0
+    && slots.every(slot => slot.state === "occupied");
+  set("run-status", state.paused ? "Szüneteltetve" : complete ? "Futás befejezve" : !state.connected ? "Szívverés hiányzik" : capacityWait ? "Parkoló megtelt" : "Fut a szimuláció");
+  $("status-dot").className = `dot ${state.paused ? "muted" : (!state.connected || capacityWait) ? "warning" : ""}`;
   const countSelect = $("next-car-count");
   if (state.config?.car_count && countSelect.dataset.run !== state.run_id) {
     countSelect.value = String(state.config.car_count);
@@ -331,7 +333,9 @@ function render() {
   document.querySelectorAll("[data-speed]").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === state.speed)));
   document.querySelectorAll("[data-action]").forEach(b => b.setAttribute("aria-pressed", String(Boolean(state.controls?.[b.dataset.action]))));
   $("kpi-completed").innerHTML = `${num(metrics.completed)} <small>/ ${num(metrics.total, cars.length)}</small>`;
-  set("kpi-progress", complete ? "Minden autó megérkezett" : active ? `${active.id} az aktív autó` : "Indulásra vár");
+  set("kpi-progress", complete ? "Minden autó megérkezett" : capacityWait
+    ? `${cars.length - num(metrics.completed)} autó helyre vár`
+    : active ? `${active.id} az aktív autó` : "Indulásra vár");
   $("kpi-free").innerHTML = `${slots.filter(s => s.state === "free").length} <small>/ ${slots.length}</small>`;
   set("kpi-reserved", `${slots.filter(s => s.state === "reserved").length} lefoglalt · ${slots.filter(s => s.state === "occupied").length} parkolt`);
   set("kpi-stops", num(metrics.pedestrian_stops)); set("kpi-messages", num(state.mqtt?.received).toLocaleString("hu-HU"));
@@ -507,7 +511,7 @@ async function checkDiagnostics() {
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 6000);
+  }, 15000);
   try {
     const response = await fetch("/api/export?kind=diagnostics", {
       cache:"no-store", signal:controller.signal,

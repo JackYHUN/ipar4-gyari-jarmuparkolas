@@ -78,6 +78,22 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(self.world.cars[2]["state"], "waiting")
         self.assertEqual(len(self.coordinator.reservations), 1)
 
+    def test_eight_slots_accept_eight_and_leave_extra_cars_waiting(self):
+        for count in (8, 10):
+            with self.subTest(count=count):
+                self.world = World({"car_count": count}, "test-run")
+                self.coordinator = Coordinator({"car_count": count}, "test-run")
+                self.assertLessEqual(self.world.cars[-1]["x"] + CAR_HALF_LENGTH, 64)
+                self.tick(5000)
+                snap = self.world.snapshot()
+                parked = [c for c in snap["cars"] if c["state"] == "parked"]
+                self.assertEqual(len(parked), 8)
+                self.assertEqual(len({c["slot_id"] for c in parked}), 8)
+                self.assertEqual(len(self.coordinator.reservations), 8)
+                if count == 10:
+                    self.assertEqual([c["state"] for c in snap["cars"][-2:]], ["requesting", "waiting"])
+                    self.assertTrue(all(c["slot_id"] is None and c["speed"] == 0 for c in snap["cars"][-2:]))
+
     def test_pedestrian_stop_clamps_at_stop_line_and_resume_finishes(self):
         self.world.control("pedestrian", {"active": True})
         self.tick(200)
@@ -209,7 +225,7 @@ class ModelTests(unittest.TestCase):
         for bad_dt in (0, -1, 0.2, float("nan"), True):
             with self.assertRaises(ValueError):
                 self.world.step(bad_dt)
-        for config in ({"car_count": 7}, {"slot_count": 0}, {"speed_mps": 0},
+        for config in ({"car_count": 11}, {"slot_count": 0}, {"speed_mps": 0},
                        {"speed_mps": float("inf")}, {"acceleration_mps2": float("nan")},
                        {"braking_mps2": -1}, {"dt": 0.2}, {"dt": 1e-12},
                        {"heartbeat_timeout_s": False}, {"heartbeat_timeout_s": 0.1}, {"sensor_range_m": 0.01},
