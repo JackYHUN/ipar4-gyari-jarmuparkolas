@@ -932,7 +932,7 @@ class RealMqttHttpIntegration(unittest.TestCase):
                    "brokerleálláskor elavult az állapot és a vezérlés átmenetileg elérhetetlen")
 
 
-    def test_22_fleet_count_changes_only_at_reset_and_is_reported_in_metadata(self):
+    def test_20z_fleet_count_changes_only_at_reset_and_is_reported_in_metadata(self):
         old = self.state()
         for bad in (0, 7, True, 2.5, "6", None):
             with self.subTest(value=bad), self.assertRaises(HTTPError) as caught:
@@ -957,6 +957,13 @@ class RealMqttHttpIntegration(unittest.TestCase):
             self.assertEqual(diagnostics["run_id"], state["run_id"])
             self.assertEqual(diagnostics["coverage"]["planned"], count)
             self.assertEqual(diagnostics["coverage"]["unobserved"], count)
+        # Keep the default fleet for the other integration cases. The broker-loss
+        # case is last because it intentionally stops this suite's shared broker.
+        before = self.state()["run_id"]
+        self.control("reset", run_id=before, car_count=old["config"]["car_count"])
+        self.wait_for(lambda s: s.get("ready") and s["run_id"] != before
+                      and s["config"]["car_count"] == old["config"]["car_count"],
+                      "eredeti autószám helyreállítása", timeout=8)
 
 
 def main():
