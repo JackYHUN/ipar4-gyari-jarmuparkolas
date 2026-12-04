@@ -92,6 +92,16 @@ async function main() {
       return inspector.top >= header.bottom;
     });
     await page.setViewportSize({width:1280,height:720});
+    assert.ok(await page.evaluate(() => {
+      const tools = document.querySelector(".planner-tools").getBoundingClientRect();
+      const map = document.querySelector(".planner .map-card").getBoundingClientRect();
+      return Math.abs(tools.right - map.left) < 1 && map.width > tools.width * 2 && Math.abs(map.top - tools.top) < 1;
+    }), "Desktop map must sit beside, not underneath, the controls");
+    const layer = page.getByRole("checkbox", {name:"Érzékelőtáv"});
+    assert.equal(await layer.isChecked(), false);
+    await layer.check();
+    assert.equal(await layer.isChecked(), true);
+    await layer.uncheck();
     const diagnostic = page.locator("#diagnostic-check");
     const diagnosticDownload = page.getByRole("button", {name:/Pillanatkép mentése/});
     assert.equal(await diagnosticDownload.isVisible(), false);
@@ -138,10 +148,10 @@ async function main() {
       const last = line.points.getItem(line.points.numberOfItems - 1);
       const bay = document.querySelector(`#yard [data-slot="${group.dataset.routeSlot}"] [data-parking-footprint]`);
       return getComputedStyle(line).strokeDasharray === "none"
-        && last.x === Number(goal.getAttribute("x")) + 6 && last.y === Number(goal.getAttribute("y")) + 6
+        && last.x === Number(goal.getAttribute("cx")) && last.y === Number(goal.getAttribute("cy"))
         && last.x === Number(bay.getAttribute("x")) + Number(bay.getAttribute("width"))/2
         && last.y === Number(bay.getAttribute("y")) + Number(bay.getAttribute("height"))/2;
-    }), "The solid plan and destination square must end at the assigned bay center");
+    }), "The solid plan and destination marker must end at the assigned bay center");
     await page.locator("#car-select").selectOption("CAR02");
     assert.equal(await assigned.count(), 0, "Selection must not leak the previous car’s plan");
     await page.locator("#car-select").selectOption("CAR01");

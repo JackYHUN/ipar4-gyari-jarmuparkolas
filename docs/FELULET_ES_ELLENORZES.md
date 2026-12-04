@@ -49,3 +49,9 @@ Tervezési hivatkozás: [Uber Base: Design language](https://base.uber.com/6d242
 A világos fejléc három szöveges hivatkozást ad: Térkép, Próbák és Napló. A felület külön sáv helyett a térkép címe mellett mutatja a fogadott állapotot. Az útburkolat világos, az aktív útvonal sötétzöld, folytonos; a célhelyet négyzet jelzi. A szabad, lefoglalt és foglalt hely jelmagyarázata külön állapotokat jelöl.
 
 Az útvonal a kiválasztott autó fogadott, teljes útiterve, nem a megtett út vagy az aktuális pozícióból újraszámolt nyomvonal. Célhely nélkül és a beparkolás nyugtázása után nem jelenik meg. A vonal a modell eredeti koordinátáit használja, beleértve a parkolási ívet; a grafika nem változtat a mozgáson. A böngészős próba a célhely középpontját, a jármű kiválasztása utáni frissítést és a nyugtázás utáni eltűnést is ellenőrzi.
+
+## Asztali útvonaltervező nézet
+
+Kiindulás: a [Mobbin komoot képernyője](https://mobbin.com/explore/screens/e2207c54-fa9b-4bbe-bc75-2fa727fd44b5) és a [komoot webes útvonaltervezőjének bemutatója](https://www.komoot.com/season-updates-2026). A felület a keskeny bal oldali kezelősávot, a jobb oldali nagy vásznat és a külön útvonaljelölőket veszi át. A Mini Yard saját térképgeometriát, feliratokat, adatokat és kezelőelemeket rajzol; a referenciából nem használ képet vagy márkaelemet.
+
+Az A a fogadott terv kezdőpontja, a B a célhely közepe. Az érzékelőtáv rétege külön kapcsolható; ez csak a rajzot változtatja, nem a szenzor működését. A jelmagyarázat a vászon szélén marad, a napló és mérőszámok a térkép alatt vannak. A korábbi szakasz megjelenési leírása történeti: az új nézetben a zöld vonalat kék váltotta, a cél négyzet helyett B jelölést kapott.

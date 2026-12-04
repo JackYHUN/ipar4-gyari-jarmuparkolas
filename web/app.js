@@ -568,7 +568,7 @@ function sensorApproach(car) {
 }
 
 // Data-bound SVG: each unit is 0.1 m. The drawing does not add obstacles to the model.
-const VEHICLE_PALETTE = {active:"#006553", idle:"#34433e", stop:"#985910"};
+const VEHICLE_PALETTE = {active:"#225bc5", idle:"#34433e", stop:"#985910"};
 function vehicleGlyph(color = "active") {
   return `<rect class="car-body" x="-21" y="-9" width="42" height="18" rx="4" fill="${VEHICLE_PALETTE[color]}" stroke="#fff" stroke-width="1.25"/>
     <path d="M -10 -6 H 7 L 11 -3 V 3 L 7 6 H -10 L -13 3 V -3 Z" fill="#e1e4e6"/>
@@ -586,7 +586,7 @@ function renderMap(world, centralSlots) {
   const slotMarkup = slots.map(slot => {
     const status = central.get(slot.id)?.state || slot.state;
     const paint = {free:["#d9eee6","#70978a"],reserved:["#ffedc8","#946927"],occupied:["#d5ddda","#5f7069"]}[status]
-      || ["#e8eeed","#8e9d97"];
+      || ["#e9ede2","#8e9d97"];
     const x = num(slot.x) * 10, y = num(slot.y) * 10;
     const top = y - PARKING_HALF_LENGTH, bottom = y + PARKING_HALF_LENGTH;
     const statusText = {free:"Szabad", reserved:"Lefoglalt", occupied:"Foglalt"}[status] || "Ismeretlen állapot";
@@ -605,10 +605,12 @@ function renderMap(world, centralSlots) {
   if (plan) {
     const points = plan.map(([x, y]) => `${x*10},${y*10}`).join(" ");
     const [x, y] = plan.at(-1).map(value => value*10);
+    const [sx, sy] = plan[0].map(value => value*10);
     route = `<g data-route-car="${esc(selected.id)}" data-route-slot="${esc(selected.slot_id)}" aria-hidden="true">
       <polyline class="route-casing" points="${points}"/>
       <polyline class="route-path" points="${points}"/>
-      <rect class="route-goal" x="${x-6}" y="${y-6}" width="12" height="12" rx="1"/>
+      <circle class="route-start" cx="${sx}" cy="${sy}" r="8"/><text class="route-start-letter" x="${sx}" y="${sy}">A</text>
+      <circle class="route-goal" cx="${x}" cy="${y}" r="9"/><text class="route-goal-letter" x="${x}" y="${y}">B</text>
     </g>`;
   }
   if ($("map-route-key")) {
@@ -631,9 +633,9 @@ function renderMap(world, centralSlots) {
     const labelY = y + (car.state === "waiting" ? -20 : 30);
     return `${cone}<g class="car-hit" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
       <title>${esc(car.id)} · ${esc(labels[car.state] || car.state)}</title>
-      ${chosen ? `<circle cx="${x}" cy="${y}" r="24" fill="#ffffffc7" stroke="#006553" stroke-width="1.3"/>` : ""}
+      ${chosen ? `<circle cx="${x}" cy="${y}" r="24" fill="#ffffffd6" stroke="#225bc5" stroke-width="1.3"/>` : ""}
       <g transform="translate(${x} ${y}) rotate(${num(car.heading)})">${vehicleGlyph(color)}</g>
-      <rect class="car-tag" x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#005244" : "#fffdfa"}" stroke="${chosen ? "#005244" : "#9f9e93"}" stroke-width=".6"/>
+      <rect class="car-tag" x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#204ba0" : "#fffdfa"}" stroke="${chosen ? "#204ba0" : "#9f9e93"}" stroke-width=".6"/>
       <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#292b25"}" font-size="10" font-weight="650">${esc(car.id)}</text>
     </g>`;
   }).join("");
@@ -648,11 +650,13 @@ function renderMap(world, centralSlots) {
   }).join("");
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
     <desc id="yard-desc">A parkolók felül, a gyártósori kijárat bal alul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A folytonos vonal a tervezett út a(z) ${esc(selected.slot_id)} helyig.` : ""}</desc>
-    <rect width="640" height="380" fill="#e8eeed"/>
-    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#bac7c3" stroke-width="60" stroke-linejoin="round"/>
-    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#fafcfb" stroke-width="56" stroke-linejoin="round"/>
+    <rect width="640" height="380" fill="#e9ede2"/>
+    <rect x="106" y="24" width="424" height="89" rx="3" fill="#e1e7db" stroke="#d1d9cb"/>
+    <path d="M 155 176 H 518 V 235 H 155" fill="none" stroke="#d2dbcf" stroke-width="1"/>
+    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#c5ccbf" stroke-width="60" stroke-linejoin="round"/>
+    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#fdfcfa" stroke-width="56" stroke-linejoin="round"/>
     ${slotMarkup}
-    <rect x="26" y="185" width="108" height="57" fill="#d4dfdc" stroke="#a9bab3"/>
+    <rect x="26" y="185" width="108" height="57" fill="#d7ddd1" stroke="#a9b3a5"/>
     <text class="map-landmark" x="37" y="219" fill="#253b33">Gyártósor</text>
     <text class="map-landmark map-landmark-secondary" x="35" y="357" fill="#455a51">Indulási sor</text>
     <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" fill="${crossing ? "#ffdfab" : "#d0dbd7"}"/>

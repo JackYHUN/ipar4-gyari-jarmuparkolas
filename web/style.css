@@ -637,3 +637,73 @@ body.data-stale .map-status { color: #80530d; }
   .map-meta { flex-direction: column; align-items: flex-end; }
   .map-landmark, .map-landmark-secondary { font-size: 15px; }
 }
+
+/* Desktop route planner: fixed-width tools beside an uninterrupted map canvas. */
+:root { --planner-blue: #225bc5; --map-ground: #e9ede2; }
+#main { max-width: none; padding: 0; }
+.operations { max-width: 1536px; margin: auto; padding: 23px 28px 28px; }
+.operations .workspace { grid-template-columns: minmax(0, 1fr) minmax(320px, .7fr); grid-template-areas: "setup setup" "fleet controls"; }
+.planner .inspector { min-width: 0; }
+.planner .sensor-block { border-radius: 0; margin: 0; }
+.planner .sensor-block > summary { cursor: pointer; font-size: 13px; font-weight: 580; padding: 10px 12px; }
+.planner .sensor-block > summary:focus-visible { outline-offset: -2px; }
+.planner .sensor-block .sensor-heading { display: none; }
+.map-wrap { position: relative; }
+.map-layer { position: absolute; top: 14px; right: 16px; z-index: 1; background: #fff; padding: 8px 11px; display: inline-flex; min-height: 36px; align-items: center; gap: 7px; color: var(--ink); font-size: 12px; border: 1px solid #c5ccbf; border-radius: 4px; cursor: pointer; }
+.map-layer input { accent-color: var(--planner-blue); margin: 0; }
+.map-wrap:has(#sensor-overlay-toggle:not(:checked)) [data-sensor-overlay] { display: none; }
+.route-casing { stroke-width: 8; }
+.route-path { stroke: var(--planner-blue); stroke-width: 5; }
+.route-start { fill: #fff; stroke: var(--planner-blue); stroke-width: 1.8; }
+.route-goal { fill: var(--planner-blue); stroke: #fff; stroke-width: 1.8; }
+.route-start-letter, .route-goal-letter { font-size: 9px; font-weight: 760; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.route-start-letter { fill: var(--planner-blue); }
+.route-goal-letter { fill: #fff; }
+#map-route-label { color: #204ba0; }
+.map-caption .route-key { color: #204ba0; }
+.map-caption .legend-line { border-color: var(--planner-blue); }
+@media (min-width: 951px) {
+  .topbar-inner { max-width: none; padding-inline: 22px; display: grid; grid-template-columns: 1fr auto 1fr; }
+  .topbar .brand { justify-self: start; }
+  .topbar nav { gap: 24px; }
+  .topbar nav a { min-height: 54px; }
+  .planner { display: grid; grid-template-columns: clamp(310px, 26.4vw, 374px) minmax(0, 1fr); min-height: max(580px, calc(100dvh - 57px)); border-bottom: 1px solid var(--line); }
+  .planner-tools { background: white; border-right: 1px solid var(--line); min-width: 0; }
+  .planner-title { margin: 0; padding: 24px 20px 17px; }
+  .planner-title h1 { font-size: 27px; letter-spacing: -.035em; }
+  .planner .runbar { flex-direction: column; align-items: stretch; gap: 12px; margin: 0; padding: 0 20px 17px; border: 0; border-radius: 0; }
+  .planner .run-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .planner .run-buttons .segmented { justify-self: stretch; display: flex; }
+  .planner .run-buttons .segmented button { flex: 1; }
+  .planner .run-buttons #play, .planner .run-buttons #reset { min-width: 98px; }
+  .planner .fleet-size-control { min-width: 0; gap: 5px; }
+  .planner .fleet-size-control label { line-height: 1.2; text-wrap: balance; }
+  .planner .run-status { justify-content: flex-start; }
+  .planner .run-status #run-id { margin-left: auto; }
+  .planner .inspector { border: 0; border-top: 1px solid var(--line); border-radius: 0; overflow: visible; }
+  .planner .inspector .card-head { min-height: 46px; }
+  .planner .inspector-body { padding: 10px 20px 15px; }
+  .planner .vehicle-hero { padding: 0; margin: 4px 0 8px; }
+  .planner .vehicle-identity strong { font-size: 23px; }
+  .planner .car-steps { margin-top: 12px; margin-bottom: 14px; }
+  .planner .vehicle-state { margin: 0; }
+  .planner .values { margin-top: 10px; }
+  .planner .values > div { padding-block: 7px; }
+  .planner .map-card { grid-area: auto; border: 0; border-radius: 0; align-self: stretch; min-width: 0; display: flex; flex-direction: column; }
+  .planner .map-card .card-head { position: relative; min-height: 51px; padding-inline: 18px; z-index: 1; background: #fff; }
+  .planner .map-wrap { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .planner #yard { width: 100%; max-height: min(660px, calc(100dvh - 149px)); min-height: 0; }
+  .planner .map-caption { position: absolute; left: 16px; bottom: 14px; max-width: calc(100% - 32px); padding: 8px 10px; border: 1px solid #c5ccbf; border-radius: 4px; }
+  .planner .map-landmark { font-weight: 570; }
+}
+@media (max-width: 950px) {
+  .planner { display: flex; flex-direction: column; padding: 20px 14px 0; gap: 14px; }
+  .planner-tools { display: contents; }
+  .planner-title { order: 0; }
+  .planner .runbar { order: 1; }
+  .planner .map-card { order: 2; }
+  .planner .inspector { order: 3; }
+  .operations { padding: 14px; }
+  .operations .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "setup" "fleet" "controls"; }
+  .map-layer { top: 5px; right: 5px; padding: 4px 5px; min-height: 27px; font-size: 10px; }
+}
