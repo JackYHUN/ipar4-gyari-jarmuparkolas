@@ -569,24 +569,12 @@ function sensorApproach(car) {
 }
 
 // Data-bound SVG: each unit is 0.1 m. The drawing does not add obstacles to the model.
-function vehicleGlyph(color = "teal", prefix = "map") {
-  return `<rect x="-16" y="-11" width="8" height="3" rx="1" fill="#273d4a"/>
-    <rect x="9" y="-11" width="8" height="3" rx="1" fill="#273d4a"/>
-    <rect x="-16" y="8" width="8" height="3" rx="1" fill="#273d4a"/>
-    <rect x="9" y="8" width="8" height="3" rx="1" fill="#273d4a"/>
-    <rect class="car-body" x="-21" y="-9" width="42" height="18" rx="5.5" fill="url(#${prefix}-car-${color})" stroke="#fff" stroke-width="1.2"/>
-    <path d="M -17 -6 Q -19 0 -17 6 M 16 -6 Q 19 0 16 6" fill="none" stroke="#fff" opacity=".3" stroke-width=".8"/>
-    <path d="M -8 -6 H 8 L 12 0 L 8 6 H -8 L -11 0 Z" fill="url(#${prefix}-car-glass)" stroke="#ffffff70" stroke-width=".5"/>
-    <path d="M 7 -5 L 9 0 L 7 5 M -6 -5 L -8 0 L -6 5" fill="none" stroke="#294b5b" stroke-width="1.2"/>
-    <path d="M -3 -5 V 5" stroke="#e9f6f6" opacity=".55" stroke-width=".7"/>
-    <path d="M 18 -6 V -3 M 18 3 V 6" stroke="#fff2ce" stroke-width="2" stroke-linecap="round"/>
-    <path d="M -19 -6 V -4 M -19 4 V 6" stroke="#e98577" stroke-width="1.5" stroke-linecap="round"/>`;
-}
-function carGradients(prefix = "map") {
-  return `<linearGradient id="${prefix}-car-teal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#468c99"/><stop offset=".5" stop-color="#126373"/><stop offset="1" stop-color="#24576c"/></linearGradient>
-    <linearGradient id="${prefix}-car-amber" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9ad64"/><stop offset=".5" stop-color="#b67d30"/><stop offset="1" stop-color="#946432"/></linearGradient>
-    <linearGradient id="${prefix}-car-navy" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#718799"/><stop offset=".5" stop-color="#405a70"/><stop offset="1" stop-color="#304958"/></linearGradient>
-    <linearGradient id="${prefix}-car-glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e2f3f6"/><stop offset="1" stop-color="#8eb3c5"/></linearGradient>`;
+const VEHICLE_PALETTE = {active:"#2449d8", idle:"#343630", stop:"#985910"};
+function vehicleGlyph(color = "active") {
+  return `<rect class="car-body" x="-21" y="-9" width="42" height="18" rx="4" fill="${VEHICLE_PALETTE[color]}" stroke="#fff" stroke-width="1.25"/>
+    <path d="M -10 -6 H 7 L 11 -3 V 3 L 7 6 H -10 L -13 3 V -3 Z" fill="#e1e4e6"/>
+    <path d="M 4 -5 L 7 -2 V 2 L 4 5 M -8 -5 L -10 -2 V 2 L -8 5" fill="none" stroke="#53574e" stroke-width="1"/>
+    <path d="M 17 -6 L 19 -3 M 17 6 L 19 3" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round"/>`;
 }
 function renderMap(world, centralSlots) {
   const cars = world.cars || [], slots = world.map?.slots || [], crossing = Boolean(world.crossing?.active);
@@ -598,82 +586,77 @@ function renderMap(world, centralSlots) {
   const selected = cars.find(car => car.id === selectedCar);
   const slotMarkup = slots.map(slot => {
     const status = central.get(slot.id)?.state || slot.state;
-    const paint = {free:["#f7fcf9","#8fae9f","#397763"],reserved:["#e8efff","#5d86c8","#3d6caf"],occupied:["#e0e8ee","#8098a9","#526d80"]}[status]
-      || ["#eef2f4","#b2c0c9","#8496a0"];
+    const paint = {free:["#d6f1df","#538260","#427353"],reserved:["#ffdfa7","#b27b2f","#8a520f"],occupied:["#c7c9c4","#656a60","#424841"]}[status]
+      || ["#e7e5df","#a5a299","#4e5048"];
     const x = num(slot.x) * 10, y = num(slot.y) * 10;
     const top = y - PARKING_HALF_LENGTH, bottom = y + PARKING_HALF_LENGTH;
+    const statusText = {free:"Szabad", reserved:"Lefoglalt", occupied:"Foglalt"}[status] || "Ismeretlen állapot";
     return `<g data-slot="${esc(slot.id)}" data-slot-state="${esc(status)}">
-      <path d="M ${x-17} ${bottom} V 139 H ${x+17} V ${bottom}" fill="#dfe6e9"/>
-      <rect data-parking-footprint x="${x-PARKING_HALF_WIDTH}" y="${top}" width="${2*PARKING_HALF_WIDTH}" height="${2*PARKING_HALF_LENGTH}" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.5"/>
+      <title>${esc(slot.id)} · ${statusText}</title>
+      <path d="M ${x-17} ${bottom} V 139 H ${x+17} V ${bottom}" fill="#dedbd3"/>
+      <rect data-parking-footprint x="${x-PARKING_HALF_WIDTH}" y="${top}" width="${2*PARKING_HALF_WIDTH}" height="${2*PARKING_HALF_LENGTH}" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.5"${status === "reserved" ? ' stroke-dasharray="4 2"' : ""}/>
       <path d="M ${x-16} ${bottom-4} H ${x+16}" stroke="${paint[2]}" stroke-width="2.5"/>
-      <text class="map-slot-label" x="${x}" y="${top-9}" text-anchor="middle" font-size="10" fill="#496174" font-weight="650">${esc(slot.id)}</text>
+      <text class="map-slot-label" x="${x}" y="${top-9}" text-anchor="middle" font-size="10" fill="#292b25" font-weight="650">${esc(slot.id)}</text>
     </g>`;
   }).join("");
   const routePoints = selected?.route?.map(point => `${num(point[0])*10},${num(point[1])*10}`).join(" ");
   const route = routePoints ? `<polyline points="${routePoints}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round" opacity=".85"/>
-    <polyline points="${routePoints}" fill="none" stroke="#36899d" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>` : "";
+    <polyline points="${routePoints}" fill="none" stroke="#2449d8" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round"/>` : "";
   const vehicles = cars.map(car => {
     const x = num(car.x)*10, y = num(car.y)*10, chosen = car.id === selectedCar;
     const stopped = car.state?.endsWith("stop");
-    const color = stopped ? "amber" : car.state === "parked" || car.state === "waiting" ? "navy" : "teal";
+    const color = stopped ? "stop" : chosen || !["parked","waiting"].includes(car.state) ? "active" : "idle";
     const range = Math.max(0, num(car.sensor?.range_m));
     const radius = range * 10, side = radius * Math.sin(Math.PI/10), forward = radius * Math.cos(Math.PI/10);
     // This is a range illustration, not a camera or a geometric detection algorithm.
     const cone = chosen && sensorApproach(car) && car.sensor?.valid && range > 0
       ? `<g data-sensor-overlay="true" data-range-m="${range}" transform="translate(${x} ${y}) rotate(${num(car.heading)})">
-          <path d="M 0 0 L ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side} Z" fill="${car.sensor.pedestrian ? "#d8a264" : "#399795"}" opacity=".13"/>
-          <path d="M ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side}" fill="none" stroke="${car.sensor.pedestrian ? "#bc894a" : "#5eaaa5"}" stroke-width="1" stroke-dasharray="3 3"/>
+          <path d="M 0 0 L ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side} Z" fill="${car.sensor.pedestrian ? "#bb781d" : "#3257df"}" opacity=".13"/>
+          <path d="M ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side}" fill="none" stroke="${car.sensor.pedestrian ? "#9d6616" : "#2449d8"}" stroke-width="1" stroke-dasharray="3 3"/>
         </g>` : "";
     const labelY = y + (car.state === "waiting" ? -20 : 30);
     return `${cone}<g class="car-hit" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
       <title>${esc(car.id)} · ${esc(labels[car.state] || car.state)}</title>
-      ${chosen ? `<circle cx="${x}" cy="${y}" r="27" fill="#ffffff60" stroke="#4c9e9d" stroke-width="1.2" stroke-dasharray="3 3"/>` : ""}
-      <g transform="translate(${x} ${y}) rotate(${num(car.heading)})" filter="url(#vehicle-shadow)">${vehicleGlyph(color)}</g>
-      <rect x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#164b5e" : "#f8fbfd"}" stroke="${chosen ? "#164b5e" : "#d5e1e7"}" stroke-width=".6"/>
-      <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#334f62"}" font-size="10" font-weight="650">${esc(car.id)}</text>
+      ${chosen ? `<circle cx="${x}" cy="${y}" r="27" fill="#ffffff82" stroke="#2449d8" stroke-width="1.2" stroke-dasharray="3 3"/>` : ""}
+      <g transform="translate(${x} ${y}) rotate(${num(car.heading)})">${vehicleGlyph(color)}</g>
+      <rect class="car-tag" x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#203eaf" : "#fffdfa"}" stroke="${chosen ? "#203eaf" : "#9f9e93"}" stroke-width=".6"/>
+      <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#292b25"}" font-size="10" font-weight="650">${esc(car.id)}</text>
     </g>`;
   }).join("");
   const parkedVehicles = (world.parked_cars || []).filter(car => Number.isFinite(car.x) && Number.isFinite(car.y)).map(car => {
     const x = car.x * 10, y = car.y * 10;
     return `<g class="preparked-car" data-preparked="${esc(car.id || car.car_id)}" data-x-m="${car.x}" data-y-m="${car.y}" role="img" aria-label="${esc(car.id || car.car_id)} · már itt parkoló autó · ${esc(car.slot_id)}">
       <title>${esc(car.id || car.car_id)} · ${esc(car.slot_id)} · már itt parkoló autó</title>
-      <g transform="translate(${x} ${y}) rotate(${num(car.heading, -90)})" filter="url(#vehicle-shadow)">${vehicleGlyph("navy")}</g>
-      <rect x="${x-19}" y="${y+36}" width="38" height="13" rx="4" fill="#e7eef2" stroke="#b5c8d2" stroke-width=".6"/>
-      <text x="${x}" y="${y+45}" text-anchor="middle" font-size="7.3" font-weight="650" fill="#526b7a">Helyben</text>
+      <g transform="translate(${x} ${y}) rotate(${num(car.heading, -90)})">${vehicleGlyph("idle")}</g>
+      <rect x="${x-19}" y="${y+36}" width="38" height="13" rx="4" fill="#f5f3ed" stroke="#a5a299" stroke-width=".6"/>
+      <text x="${x}" y="${y+45}" text-anchor="middle" font-size="7.3" font-weight="650" fill="#3f453a">Helyben</text>
     </g>`;
   }).join("");
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
     <desc id="yard-desc">A parkolók felül, a gyártósori kijárat bal alul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.</desc>
-    <defs>${carGradients()}
-      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".6" fill="#cbd7dc"/></pattern>
-      <linearGradient id="yard-ground" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f2f6f6"/><stop offset="1" stop-color="#e9f0f1"/></linearGradient>
-      <filter id="vehicle-shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.1" flood-color="#253f50" flood-opacity=".24"/></filter>
-    </defs>
-    <rect width="640" height="380" fill="url(#yard-ground)"/><rect width="640" height="380" fill="url(#grid)"/>
-    <rect x="109" y="15" width="414" height="93" rx="9" fill="#ffffff80" stroke="#d8e2e6" stroke-width=".8"/>
-    <text x="120" y="10" font-size="8" letter-spacing="1.5" fill="#6d8391">PARKOLÓZÓNA</text>
-    <path d="M 80 280 H 560 V 140 H 140" fill="none" stroke="#c5d0d7" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M 80 280 H 560 V 140 H 140" fill="none" stroke="#f8fafb" stroke-width="61" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M 80 280 H 560 V 140 H 140" fill="none" stroke="#dce4e9" stroke-width="55" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M 90 280 H 560 V 140 H 140" fill="none" stroke="#aebfc9" stroke-width="1.1" stroke-dasharray="7 6"/>
-    <path d="M 193 280 h 14 l -5 -4 m 5 4 l -5 4 M 472 280 h 14 l -5 -4 m 5 4 l -5 4 M 560 212 v -14 l -4 5 m 4 -5 l 4 5 M 335 140 h -14 l 5 -4 m -5 4 l 5 4" fill="none" stroke="#8aa4b4" stroke-width="1.4"/>
+    <rect width="640" height="380" fill="#eeeae2"/>
+    <rect x="109" y="15" width="414" height="93" rx="9" fill="#f9f8f3" stroke="#cbc7bd" stroke-width=".8"/>
+    <text x="120" y="10" font-size="8" letter-spacing="1.5" fill="#494f43">PARKOLÓZÓNA</text>
+    <path d="M 80 280 H 560 V 140 H 140" fill="none" stroke="#bdbab1" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 80 280 H 560 V 140 H 140" fill="none" stroke="#fbfaf6" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 90 280 H 560 V 140 H 140" fill="none" stroke="#a3a398" stroke-width="1.1" stroke-dasharray="7 6"/>
+    <path d="M 193 280 h 14 l -5 -4 m 5 4 l -5 4 M 472 280 h 14 l -5 -4 m 5 4 l -5 4 M 560 212 v -14 l -4 5 m 4 -5 l 4 5 M 335 140 h -14 l 5 -4 m -5 4 l 5 4" fill="none" stroke="#666a5f" stroke-width="1.4"/>
     ${slotMarkup}
-    <rect x="25" y="181" width="113" height="66" rx="7" fill="#dfe9ed" stroke="#bfced6"/>
-    <rect x="30" y="186" width="103" height="56" rx="4" fill="none" stroke="#ffffff85"/>
-    <path d="M 39 200 H 61 V 210 H 82 V 200 H 107 V 210 H 123" fill="none" stroke="#9db6c4" stroke-width="2"/>
-    <text x="81" y="230" text-anchor="middle" font-size="10" fill="#4e6b7c" font-weight="650">GYÁRTÓSOR</text>
-    <text x="38" y="369" font-size="8" fill="#738b9a" letter-spacing="1.2">INDULÁSI SOR</text>
-    <text x="340" y="193" text-anchor="middle" font-size="10" fill="#7e96a3" letter-spacing="2">GYÁRI UDVAR</text>
-    <text x="340" y="208" text-anchor="middle" font-size="8" fill="#879da9">rögzített útvonal · helyi érzékelés</text>
-    <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" rx="2" fill="${crossing ? "#f4dcb5" : "#becdd6"}" stroke="${crossing ? "#be8b4e" : "#a6bac6"}"/>
+    <rect x="25" y="181" width="113" height="66" rx="7" fill="#dfdcd2" stroke="#bbb7ab"/>
+    <rect x="30" y="186" width="103" height="56" rx="4" fill="none" stroke="#f5f4ed"/>
+    <path d="M 39 200 H 61 V 210 H 82 V 200 H 107 V 210 H 123" fill="none" stroke="#86887c" stroke-width="2"/>
+    <text x="81" y="230" text-anchor="middle" font-size="10" fill="#343a31" font-weight="650">GYÁRTÓSOR</text>
+    <text x="38" y="369" font-size="8" fill="#54584e" letter-spacing="1.2">INDULÁSI SOR</text>
+    <text x="340" y="193" text-anchor="middle" font-size="10" fill="#565b50" letter-spacing="2">GYÁRI UDVAR</text>
+    <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" rx="2" fill="${crossing ? "#f5d399" : "#8d9085"}" stroke="${crossing ? "#9e661d" : "#666b61"}"/>
     ${Array.from({length:7},(_,i)=>`<rect x="${crossingX-halfLength+3}" y="${crossingY-halfWidth+(i+0.5)*2*halfWidth/7}" width="${2*halfLength-6}" height="4" fill="#fff"/>`).join("")}
-    <path d="M ${stopX} ${crossingY-halfWidth+5} V ${crossingY+halfWidth-5}" stroke="${crossing ? "#bb7a36" : "#8ca5b5"}" stroke-width="3"/>
-    <text x="${stopX-4}" y="${crossingY-halfWidth-3}" text-anchor="end" fill="#6c8290" font-size="7" font-weight="650">STOP</text>
-    <text x="${crossingX}" y="${crossingY-halfWidth-12}" text-anchor="middle" font-size="8" fill="${crossing ? "#985c22" : "#607d8c"}" font-weight="650">ZEBRA · ${crossing ? "FOGLALT" : "SZABAD"}</text>
+    <path d="M ${stopX} ${crossingY-halfWidth+5} V ${crossingY+halfWidth-5}" stroke="${crossing ? "#96530e" : "#575d50"}" stroke-width="3"/>
+    <text x="${stopX-4}" y="${crossingY-halfWidth-3}" text-anchor="end" fill="#41493d" font-size="7" font-weight="650">STOP</text>
+    <text x="${crossingX}" y="${crossingY-halfWidth-12}" text-anchor="middle" font-size="8" fill="${crossing ? "#794911" : "#41493d"}" font-weight="650">ZEBRA · ${crossing ? "FOGLALT" : "SZABAD"}</text>
     ${route}${parkedVehicles}${vehicles}
     ${crossing ? `<g transform="translate(${crossingX} ${crossingY-1})"><circle r="12" fill="#fff7e9" stroke="#bc853f" stroke-width="1.4"/><circle cy="-4" r="2.4" fill="#a16a2a"/><path d="M 0 -1 v 6 m 0 -4 l -4 3 m 4 -3 l 4 3 M 0 5 l -3 4 m 3 -4 l 3 4" fill="none" stroke="#a16a2a" stroke-width="1.6" stroke-linecap="round"/></g>` : ""}
-    <path d="M 500 363 H 600 M 500 360 V 366 M 600 360 V 366" stroke="#8ca4b1" stroke-width="1"/>
-    <text x="550" y="357" text-anchor="middle" fill="#6d8796" font-size="7">10 m</text>`);
+    <path d="M 500 363 H 600 M 500 360 V 366 M 600 360 V 366" stroke="#61675d" stroke-width="1"/>
+    <text x="550" y="357" text-anchor="middle" fill="#41493d" font-size="7">10 m</text>`);
 }
 
 function renderInspector(car) {
@@ -706,16 +689,16 @@ function renderInspector(car) {
   const tone = failed ? "danger" : !approach ? "inactive" : seen ? "warning" : "clear";
   $("sensor").dataset.tone = tone;
   if ($("sensor-state-tag")) { set("sensor-state-tag", failed ? "Hibás minta" : approach ? "Aktív megközelítés" : "Nem aktív útszakasz"); $("sensor-state-tag").dataset.tone = tone; }
-  const color = failed ? "#bd6e67" : !approach ? "#8fa3b3" : seen ? "#bf8b43" : "#3a9893";
+  const color = failed ? "#bd6e67" : !approach ? "#777970" : seen ? "#bf8b43" : "#2449d8";
   const field = !failed && approach ? `<path d="M 150 132 L 80 28 A 125 125 0 0 1 220 28 Z" fill="${color}" opacity=".1"/>
     <path d="M 80 28 A 125 125 0 0 1 220 28 M 100 58 A 90 90 0 0 1 200 58 M 122 88 A 50 50 0 0 1 178 88" fill="none" stroke="${color}" opacity=".6" stroke-width="1" stroke-dasharray="3 4"/>
     <path d="M 150 132 L 80 28 M 150 132 L 220 28" stroke="${color}" opacity=".35" stroke-width="1"/>` : "";
-  $("sensor").innerHTML = `<defs>${carGradients("sensor")}</defs>${field}
-    <g transform="translate(150 121) rotate(-90)">${vehicleGlyph("teal", "sensor")}</g>
+  $("sensor").innerHTML = `${field}
+    <g transform="translate(150 121) rotate(-90)">${vehicleGlyph(failed ? "stop" : "active")}</g>
     ${seen && !failed && approach ? `<g transform="translate(150 47)"><circle r="15" fill="#fff4df" stroke="#c9944f"/><circle cy="-5" r="3" fill="#a47133"/><path d="M 0 -1 v 8 m 0 -5 l -5 4 m 5 -4 l 5 4 M 0 7 l -4 5 m 4 -5 l 4 5" stroke="#a47133" stroke-width="2" fill="none" stroke-linecap="round"/></g>` : ""}
     ${failed ? `<path d="M 141 42 l 18 18 m 0 -18 l -18 18" stroke="#bd6e67" stroke-width="2"/>` : ""}
-    <text x="282" y="23" text-anchor="end" font-family="Consolas,monospace" font-size="10" fill="#6c8598">${fmt(sensor.range_m,0)} m</text>
-    <text x="16" y="145" font-size="8" fill="#7f95a3">HATÓTÁV SZEMLÉLTETÉSE</text>`;
+    <text x="282" y="23" text-anchor="end" font-family="Consolas,monospace" font-size="10" fill="#4c5349">${fmt(sensor.range_m,0)} m</text>
+    <text x="16" y="145" font-size="8" fill="#555a4f">HATÓTÁV SZEMLÉLTETÉSE</text>`;
   set("sensor-result", failed ? "Érvénytelen érzékelőminta" : !approach ? "Zebraérzékelés ezen a szakaszon nincs" : seen ? (sensor.braking ? "Gyalogos észlelve · fékezés vagy megállás" : "Gyalogos észlelve") : "Nincs észlelt gyalogos");
   set("sensor-detail", `Virtuális zebraérzékelő · ${fmt(sensor.range_m,0)} m · ${fmt(1 / num(state.config?.dt, 0.1),0)} Hz modellidőben`);
 }

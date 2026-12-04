@@ -37,3 +37,9 @@ A korábbi `results/verification.json` a saját időpontjában vizsgált MQTT/HT
 ## Helyi grafikai források
 
 A `docs/vendor/console` könyvtár tartalmazza az Inter 4.1 betűt, a Tabler Icons 3.31.0 felhasznált forrásait, az eredeti licenceket és a `SOURCES.json` származási jegyzéket. A betű és az ikonok a CSS-be ágyazva, külső CDN nélkül töltődnek.
+
+## Kezelői nézet: lapos térképes felület
+
+A felület világos hátteret, grafitszínű fejlécet és egyszínű kék fő műveletet használ. A térképen a zöld jelölés szabad, a borostyán lefoglalt, a grafit elfoglalt parkolóhelyet jelöl; a kék az útvonal és a kiválasztott jármű színe. A feliratok és állapotok a színtől függetlenül olvashatóak. A térkép és a járművek nem használnak színátmenetet. A fázisok, az MQTT-adatút és a vezérlés működése nem változott.
+
+Tervezési hivatkozás: [Uber Base: Design language](https://base.uber.com/6d2425e9f/v/0/p/76be65-design-language), [Uber Base: Maps](https://base.uber.com/6d2425e9f/v/0/p/65f6bf-maps). A projekt saját arculatot és rajzot használ, nem vette át a márkajeleket.

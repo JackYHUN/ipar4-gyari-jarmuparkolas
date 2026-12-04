@@ -57,6 +57,11 @@ async function main() {
       await page.setViewportSize({width, height:720});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
                 `Page overflows at ${width}px`);
+      assert.ok(await page.evaluate(() => {
+        const gradients = document.querySelectorAll("linearGradient, radialGradient").length;
+        return gradients === 0 && [...document.querySelectorAll("main *, .topbar")]
+          .every(el => !getComputedStyle(el).backgroundImage.includes("gradient("));
+      }), "The dispatch view must use flat fills");
       const reset = await page.locator("#reset").boundingBox();
       assert.ok(reset && reset.x >= 0 && reset.x + reset.width <= width, `Reset clipped at ${width}px`);
       assert.ok(await page.evaluate(() => {
