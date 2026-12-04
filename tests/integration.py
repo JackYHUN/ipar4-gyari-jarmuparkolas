@@ -932,6 +932,33 @@ class RealMqttHttpIntegration(unittest.TestCase):
                    "brokerleálláskor elavult az állapot és a vezérlés átmenetileg elérhetetlen")
 
 
+    def test_22_fleet_count_changes_only_at_reset_and_is_reported_in_metadata(self):
+        old = self.state()
+        for bad in (0, 7, True, 2.5, "6", None):
+            with self.subTest(value=bad), self.assertRaises(HTTPError) as caught:
+                self.request("/api/control", {"action":"reset", "run_id":old["run_id"], "car_count":bad})
+            self.assertEqual(caught.exception.code, 400)
+        with self.assertRaises(HTTPError) as caught:
+            self.request("/api/control", {"action":"resume", "run_id":old["run_id"], "car_count":6})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertEqual(self.state()["run_id"], old["run_id"])
+        self.assertEqual(self.state()["config"]["car_count"], old["config"]["car_count"])
+        for count in (1, 6):
+            before = self.state()["run_id"]
+            self.control("reset", run_id=before, car_count=count)
+            state = self.wait_for(lambda s: s.get("ready") and s["run_id"] != before
+                                  and len(s.get("world", {}).get("cars", [])) == count,
+                                  "új konfiguráció és első járműminta", timeout=8)
+            self.assertTrue(state["paused"])
+            self.assertEqual(state["config"]["car_count"], count)
+            meta = json.loads((self.root / "results" / state["run_id"] / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["config"]["car_count"], count)
+            diagnostics = json.loads(self.request("/api/export?kind=diagnostics")[2])
+            self.assertEqual(diagnostics["run_id"], state["run_id"])
+            self.assertEqual(diagnostics["coverage"]["planned"], count)
+            self.assertEqual(diagnostics["coverage"]["unobserved"], count)
+
+
 def main():
     started_utc, before = utc_now(), source_hashes()
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(RealMqttHttpIntegration)

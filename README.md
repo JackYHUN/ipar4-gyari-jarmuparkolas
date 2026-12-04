@@ -136,3 +136,7 @@ A mérési adatok és a kézirat a helyi beadási csomagban találhatók; a nyil
 ## Offline műszaki diagnosztika
 
 A [Petri-hálós folyamatellenőrzés és válaszidő-diagnosztika](docs/PETRI_ES_MERESI_DIAGNOSZTIKA.md) a meglévő MQTT- és kampányexportokat vizsgálja. A demonstrátor élő működését nem változtatja meg.
+
+### Autószám módosítása a felületen
+
+Az **Autók az új futásban** mezőben 1–6 autó választható. Az **Új futás** gomb alkalmazza a választást; a jelenlegi futás közben nem változik. A választás a helyi alkalmazás leállításáig számít, a config.json változatlan.

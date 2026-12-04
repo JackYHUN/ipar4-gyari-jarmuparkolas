@@ -177,7 +177,10 @@ def make_server(app, port):
 
         def export(self, kind):
             try:
-                run_id, path, size = app.export_source()
+                if kind == "diagnostics":
+                    run_id, path, size, car_count = app.export_source(include_car_count=True)
+                else:
+                    run_id, path, size = app.export_source()
             except OSError:
                 return self.send(500, json.dumps(
                     {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))
@@ -202,9 +205,7 @@ def make_server(app, port):
                         {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))
                 return self.send(200, json.dumps({
                     "run_id": run_id, "generated_utc": datetime.now(timezone.utc).isoformat(),
-                    # Application configuration is fixed across all its resets. The
-                    # remaining coverage fields come only from the bounded log.
-                    "coverage": run_coverage(result, run_id, app.config["car_count"]),
+                    "coverage": run_coverage(result, run_id, car_count),
                     **result,
                 }, ensure_ascii=False, allow_nan=False))
             records = app.export_records(path, size)

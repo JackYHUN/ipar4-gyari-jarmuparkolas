@@ -31,6 +31,7 @@ function syncPendingControls() {
     button.disabled = !state || Boolean(transportError) || pending;
     button.setAttribute("aria-busy", String(pending));
   });
+  $("next-car-count").disabled = !state?.config || Boolean(transportError) || pendingControls.has("reset");
   syncParkingSetup();
 }
 function freeParkingSlots(next = state) {
@@ -249,7 +250,7 @@ $("comparison-clear").addEventListener("click", () => {
     target.scrollIntoView({block:"center", behavior:"auto"});
 });
 $("play").addEventListener("click", () => control(state?.paused ? "resume" : "pause"));
-$("reset").addEventListener("click", () => control("reset"));
+$("reset").addEventListener("click", () => control("reset", {car_count:Number($("next-car-count").value)}));
 $("spawn-parked").addEventListener("click", spawnParked);
 $("parked-slot").addEventListener("change", syncParkingSetup);
 $("remove-parked").addEventListener("click", removeParked);
@@ -318,6 +319,11 @@ function render() {
   const complete = num(metrics.completed) === cars.length && cars.length > 0;
   set("run-status", state.paused ? "Szüneteltetve" : complete ? "Futás befejezve" : !state.connected ? "Szívverés hiányzik" : "Fut a szimuláció");
   $("status-dot").className = `dot ${state.paused ? "muted" : !state.connected ? "warning" : ""}`;
+  const countSelect = $("next-car-count");
+  if (state.config?.car_count && countSelect.dataset.run !== state.run_id) {
+    countSelect.value = String(state.config.car_count);
+    countSelect.dataset.run = state.run_id;
+  }
   set("sim-clock", `${fmt(state.sim_time)} s`); set("run-id", `#${state.run_id}`);
   set($("play-label") ? "play-label" : "play", pendingControls.has("paused") ? "Kérés…" : state.paused ? "Indítás" : "Szünet");
   const playIcon = $("play").querySelector(".icon");
@@ -451,6 +457,7 @@ function renderComparison(message) {
     if (ta && tb && ta.slot_id !== tb.slot_id) deltaText = "Eltérő célhely";
     else if (a && b && (a.violations.length || b.violations.length)) deltaText = "Naplóeltérés";
     else if (a && b && (!a.coverage.complete || !b.coverage.complete)) deltaText = "Részfutás";
+    else if (a && b && a.coverage.planned !== b.coverage.planned) deltaText = "Eltérő autószám";
     else if (Number.isFinite(at) && Number.isFinite(bt)) {
       const delta = Math.round((bt - at) * 100) / 100;
       deltaText = (delta > 0 ? "+" : "") + comparisonTime(delta || 0);

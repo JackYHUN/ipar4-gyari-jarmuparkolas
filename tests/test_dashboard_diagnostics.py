@@ -15,12 +15,11 @@ from tests.test_parking_evidence import complete, event
 class DashboardDiagnosticsTest(unittest.TestCase):
     def setUp(self):
         self.app = Mock()
-        self.app.config = {"car_count": 3}
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = root / "test-log.jsonl"
         self.data = b"".join((json.dumps(row) + "\n").encode() for row in complete())
         self.path.write_bytes(self.data)
-        self.app.export_source.return_value = ("run", self.path, len(self.data))
+        self.app.export_source.return_value = ("run", self.path, len(self.data), 3)
         self.server = make_server(self.app, 0)
         self.worker = threading.Thread(target=self.server.serve_forever)
         self.worker.start()
@@ -38,7 +37,7 @@ class DashboardDiagnosticsTest(unittest.TestCase):
         with urlopen(self.url, timeout=4) as response:
             result = json.load(response)
             self.assertEqual(response.status, 200)
-        self.app.export_source.assert_called_once_with()
+        self.app.export_source.assert_called_once_with(include_car_count=True)
         self.app.state.assert_not_called()
         self.assertEqual(result["run_id"], "run")
         self.assertEqual(result["source_bytes"], len(self.data))
@@ -54,14 +53,14 @@ class DashboardDiagnosticsTest(unittest.TestCase):
                              event("dispatched", "outside", car="CAR06")]
         data = b"".join((json.dumps(row) + "\n").encode() for row in rows)
         self.path.write_bytes(data)
-        self.app.export_source.return_value = ("run", self.path, len(data))
+        self.app.export_source.return_value = ("run", self.path, len(data), 3)
         with urlopen(self.url, timeout=4) as response:
             result = json.load(response)
         self.assertEqual(result["coverage"], {"planned":3, "confirmed":1,
             "started_unconfirmed":1, "unobserved":1, "complete":False})
 
     def test_large_export_is_not_scanned(self):
-        self.app.export_source.return_value = ("run", self.path, DASHBOARD_TRACE_LIMIT_BYTES + 1)
+        self.app.export_source.return_value = ("run", self.path, DASHBOARD_TRACE_LIMIT_BYTES + 1, 3)
         with self.assertRaises(HTTPError) as caught:
             urlopen(self.url, timeout=4)
         with caught.exception as response:
@@ -84,12 +83,12 @@ class DashboardDiagnosticsTest(unittest.TestCase):
                                     (b"{}", 2), (b"{}\n", 4)]:
             with self.subTest(data=data, size=captured_size):
                 self.path.write_bytes(data)
-                self.app.export_source.return_value = ("run", self.path, captured_size)
+                self.app.export_source.return_value = ("run", self.path, captured_size, 3)
                 self.assert_log_error()
 
     def test_empty_snapshot_is_a_valid_but_empty_capture(self):
         self.path.write_bytes(b"")
-        self.app.export_source.return_value = ("run", self.path, 0)
+        self.app.export_source.return_value = ("run", self.path, 0, 3)
         with urlopen(self.url, timeout=4) as response:
             result = json.load(response)
         self.assertEqual(result["source_bytes"], 0)

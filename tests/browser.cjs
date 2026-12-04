@@ -238,6 +238,7 @@ async function main() {
     for (const [label, mutate] of [
       ["Eltérő célhely", sample => {sample.comparison.timings.find(x => x.car_id === "CAR01").slot_id = "P99";}],
       ["Naplóeltérés", sample => {sample.violations.push({code:"transition_not_enabled", car_id:"CAR01"});}],
+      ["Eltérő autószám", sample => {sample.coverage.planned = 1; sample.coverage.confirmed = 1;}],
     ]) {
       const fixture = structuredClone(fault);
       mutate(fixture);
@@ -266,6 +267,21 @@ async function main() {
     await page.waitForFunction(run => document.querySelector("#run-id").textContent !== "#" + run, fault.run_id);
     assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
     await clearByKeyboardAndVerify("diagnostic-check");
+    const countSelect = page.getByLabel("Autók az új futásban");
+    await countSelect.selectOption("6");
+    const previous = await waitForObservedState(sample => sample.ready, "fresh sample before fleet selection");
+    assert.equal(previous.config.car_count, 2);
+    assert.equal(await countSelect.inputValue(), "6");
+    await page.locator("#reset").click();
+    const larger = await waitForObservedState(sample => sample.run_id !== previous.run_id && sample.ready
+      && sample.world.cars.length === 6, "six-car reset");
+    assert.equal(larger.config.car_count, 6);
+    assert.equal(larger.paused, true);
+    await page.waitForFunction(() => document.querySelector("#project-subtitle").textContent.startsWith("6 autó"));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await diagnostic.click();
+    await page.waitForFunction(() => !document.querySelector("#diagnostic-result").hidden
+      && document.querySelector("#diagnostic-unobserved").textContent === "6");
     // Make the stale-data test start with a real, received map for the new run.
     // A reset can briefly expose the new run ID before its first MQTT sample.
     const fresh = await waitForObservedState(sample => sample.run_id !== fault.run_id

@@ -70,13 +70,16 @@ class Application:
                 self.log.close()
         self.buses = []
 
-    def _new_run(self):
+    def _new_run(self, *, car_count=None):
         with self.lock:
             self.reset_error = None
             self.state_cache = dict(self.state_cache, ready=False, resetting=True, reset_error=None)
         run_id = uuid.uuid4().hex[:10]
-        world = World(self.config, run_id)
-        coordinator = Coordinator(self.config, run_id)
+        next_config = dict(self.config)
+        if car_count is not None:
+            next_config["car_count"] = car_count
+        world = World(next_config, run_id)
+        coordinator = Coordinator(next_config, run_id)
         key = secrets.token_bytes(32)
         vehicle_bus = Bus(self.mqtt_port, run_id, "vehicle", ["commands/+", "service/heartbeat"], key)
         service_bus = Bus(self.mqtt_port, run_id, "parking", ["requests/parking", "requests/parking_setup", "events"], key)
@@ -103,7 +106,7 @@ class Application:
                 log_path = directory / "mqtt.jsonl"
                 log = pending.enter_context(log_path.open("w", encoding="utf-8", buffering=1))
                 metadata = {"run_id": run_id, "created_utc": datetime.now(timezone.utc).isoformat(),
-                            "config": self.config, "mqtt_port": self.mqtt_port,
+                            "config": next_config, "mqtt_port": self.mqtt_port,
                             "origin": "AI segítséggel készített oktatási demonstrátor"}
                 (directory / "run.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
             except (OSError, RuntimeError) as error:
@@ -111,6 +114,7 @@ class Application:
             self._close_run()
             with self.lock:
                 self.run_id = run_id
+                self.config = next_config
                 self._setup_controls = {}
                 self._setup_by_slot = {}
                 self.log_path, self.log = log_path, log
@@ -171,6 +175,10 @@ class Application:
             fields.add("active")
         elif action == "speed":
             fields.add("value")
+        elif action == "reset":
+            fields.add("car_count")
+            if "car_count" in data and (type(data["car_count"]) is not int or not 1 <= data["car_count"] <= 6):
+                raise ValueError("Az autók száma 1 és 6 közötti egész szám legyen")
         if data.keys() - fields:
             raise ValueError("A művelet ismeretlen mezőt tartalmaz")
         if setup:
@@ -231,7 +239,10 @@ class Application:
             action = data["action"]
             if action == "reset":
                 try:
-                    self._new_run()
+                    if "car_count" in data:
+                        self._new_run(car_count=data["car_count"])
+                    else:
+                        self._new_run()
                 except RuntimeUnavailable as error:
                     self.reset_error = f"Az új futás nem indult el: {error}"
                     self.reset_error_id += 1
@@ -512,11 +523,12 @@ class Application:
                     snapshot["ready"] = False
         return snapshot
 
-    def export_source(self):
-        # Capture the file and byte limit together, even if a reset follows.
+    def export_source(self, *, include_car_count=False):
+        # Capture the file, byte limit and fleet size under one lock, even if a reset follows.
         with self.lock:
             path = self.log_path
-            return path.parent.name, path, path.stat().st_size
+            source = (path.parent.name, path, path.stat().st_size)
+            return (*source, self.config["car_count"]) if include_car_count else source
 
     def export_records(self, path=None, size=None):
         if path is None:
