@@ -472,8 +472,10 @@ main, body.embed main { padding-bottom: 28px; }
 .comparison-table { width: 100%; min-width: 0; table-layout: fixed; }
 .comparison-table th, .comparison-table td { white-space: normal; overflow-wrap: anywhere; padding: 8px; }
 .comparison-table th:first-child { width: 38%; }
+.comparison-table th[scope="row"] { text-transform: none; letter-spacing: 0; }
 .comparison-table th span, .comparison-table td small { display: block; font-size: .75rem; color: var(--muted); }
 @media (max-width: 460px) {
   .comparison-table th, .comparison-table td { font-size: .75rem; padding: 7px 4px; }
-  .comparison-table th:first-child { width: 32%; }
+  .comparison-table th:first-child { width: 41%; }
+  .comparison-table th span { font-size: .68rem; }
 }

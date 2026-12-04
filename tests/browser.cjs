@@ -171,12 +171,19 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-action="sensor_failure"]').ariaPressed === "true");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();
-    await page.waitForFunction(async () => (await (await fetch("/api/state")).json())
-      .world.cars.some(car => car.id === "CAR01" && car.state === "sensor_stop"), null, {polling:200});
-    // Let measured model time advance while the first car is actually stopped.
-    const stoppedAt = (await (await page.request.get(address + "api/state")).json()).sim_time;
-    await page.waitForFunction(async previous => (await (await fetch("/api/state")).json())
-      .sim_time >= previous + 7, stoppedAt, {polling:150});
+    async function waitForObservedState(predicate, label) {
+      const deadline = Date.now() + 15000;
+      do {
+        const observed = await (await page.request.get(address + "api/state")).json();
+        if (predicate(observed)) return observed;
+        await new Promise(resolve => setTimeout(resolve, 120));
+      } while (Date.now() < deadline);
+      assert.fail("Timed out observing " + label);
+    }
+    const stopped = sample => sample.world.cars.some(car => car.id === "CAR01" && car.state === "sensor_stop");
+    const {sim_time: stoppedAt} = await waitForObservedState(stopped, "sensor stop");
+    // Match the observed state and elapsed model time, not a pending Promise or a wall-clock sleep.
+    await waitForObservedState(sample => stopped(sample) && sample.sim_time >= stoppedAt + 3, "held sensor stop");
     await sensor.click();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("befejezve"), null, {timeout:45000});
     const captureB = page.waitForResponse(response => response.url().endsWith("kind=diagnostics") && response.ok());
@@ -208,6 +215,8 @@ async function main() {
     assert.equal(aFirst.slot_id, bFirst.slot_id);
     const stopEvent = events.find(x => x.car_id === "CAR01" && x.type === "state_changed" && x.state === "sensor_stop");
     assert.ok(stopEvent && Number.isFinite(stopEvent.sim_time));
+    const releaseEvent = events.find(x => x.car_id === "CAR01" && x.type === "state_changed" && x.previous === "sensor_stop");
+    assert.ok(releaseEvent && releaseEvent.sim_time - stopEvent.sim_time >= 2.99);
     const displayedDelta = await row("CAR01 ideje").getByRole("cell").last().textContent();
     assert.equal(displayedDelta, (delta > 0 ? "+" : "") + new Intl.NumberFormat("hu-HU",{maximumFractionDigits:2}).format(delta || 0) + " s");
     for (const width of [320,390,1280]) {
