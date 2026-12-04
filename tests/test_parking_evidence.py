@@ -78,6 +78,34 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(len(result["confirmed"]), 1)
         self.assertEqual(result["violations"], [])
 
+    def test_comparison_uses_model_times_and_unique_stop_entries(self):
+        a,b,c,d = [event(kind, str(index), sim_time=time) for index, (kind, time)
+                   in enumerate(zip(("dispatched", "parking_granted", "parking_report", "parked"),
+                                    (2.1, 3.2, 8.5, 9.3)))]
+        pedestrian = event("state_changed", "p", state="pedestrian_stop", previous="pedestrian_braking")
+        another = event("state_changed", "p2", state="pedestrian_stop", previous="driving")
+        same = event("state_changed", "p3", state="pedestrian_stop", previous="pedestrian_stop")
+        sensor = event("state_changed", "s", state="sensor_stop", previous="driving")
+        broken = event("state_changed", "n", state="communication_stop", previous="driving")
+        records = [a,b,pedestrian,pedestrian,another,same,sensor,broken,c,d,d]
+        result = trace(records, include_comparison=True)
+        self.assertEqual(result["comparison"]["stop_entries"], {
+            "pedestrian_stop":2, "sensor_stop":1, "communication_stop":1})
+        self.assertEqual(result["comparison"]["timings"], [{
+            "run_id":"run", "car_id":"CAR01", "slot_id":"P01", "duration_model_s":7.2}])
+        self.assertEqual(result["violations"], [])
+        self.assertNotIn("comparison", trace(records))
+
+    def test_comparison_with_missing_or_invalid_endpoints_is_not_zero(self):
+        for start, end in [(None, 3), (4, 3), (True, 4), (0, float("inf"))]:
+            with self.subTest(start=start, end=end):
+                a,b,c,d = complete()
+                a["payload"]["sim_time"] = start
+                d["payload"]["sim_time"] = end
+                result = trace([a,b,c,d], include_comparison=True)
+                self.assertIsNone(result["comparison"]["timings"][0]["duration_model_s"])
+                self.assertEqual(trace([a,b,c], include_comparison=True)["comparison"]["timings"], [])
+
     def test_cli_partial_and_malformed_input(self):
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory) / "trace.jsonl"

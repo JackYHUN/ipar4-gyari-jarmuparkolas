@@ -99,6 +99,8 @@ async function main() {
     await diagnostic.press("Enter");
     await page.waitForFunction(() => !document.querySelector("#diagnostic-result").hidden);
     assert.match(await page.locator("#diagnostic-cars").textContent(), /Még nincs/);
+    const pinA = page.locator("#comparison-pin-a"), pinB = page.locator("#comparison-pin-b");
+    assert.ok(await pinA.isDisabled());
     assert.match(await page.locator("#diagnostic-status").textContent(), /nincs értékelhető/);
     assert.equal(await page.locator("#diagnostic-confirmed").textContent(), "0");
     assert.equal(await page.evaluate(() => document.activeElement.id), "diagnostic-check");
@@ -142,6 +144,12 @@ async function main() {
     await page.setViewportSize({width:1280,height:720});
     assert.equal(receipt.run_id, oldRun.slice(1));
     assert.deepEqual(receipt.confirmed.map(row => row.car_id).sort(), ["CAR01","CAR02"]);
+    await pinA.click();
+    assert.equal(await page.locator("#comparison-a").textContent(), oldRun);
+    await pinB.click();
+    assert.match(await page.locator("#comparison-status").textContent(), /külön futás/);
+    assert.equal(await page.locator("#comparison-b").textContent(), "");
+    assert.equal(receipt.comparison.stop_entries.sensor_stop, 0);
     const messageButton = page.locator("#messages button").first();
     await messageButton.focus();
     await messageButton.press("Enter");
@@ -157,6 +165,69 @@ async function main() {
     assert.match(await page.locator("#diagnostic-status").textContent(), /Új futás indult/);
     await secondPage.close();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Szüneteltetve");
+    assert.equal(await page.locator("#comparison-a").textContent(), oldRun);
+    const sensor = page.locator('[data-action="sensor_failure"]');
+    await sensor.click();
+    await page.waitForFunction(() => document.querySelector('[data-action="sensor_failure"]').ariaPressed === "true");
+    await page.locator('[data-speed="4"]').click();
+    await page.locator("#play").click();
+    await page.waitForFunction(async () => (await (await fetch("/api/state")).json())
+      .world.cars.some(car => car.id === "CAR01" && car.state === "sensor_stop"), null, {polling:200});
+    // Let measured model time advance while the first car is actually stopped.
+    const stoppedAt = (await (await page.request.get(address + "api/state")).json()).sim_time;
+    await page.waitForFunction(async previous => (await (await fetch("/api/state")).json())
+      .sim_time >= previous + 7, stoppedAt, {polling:150});
+    await sensor.click();
+    await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("befejezve"), null, {timeout:45000});
+    const captureB = page.waitForResponse(response => response.url().endsWith("kind=diagnostics") && response.ok());
+    await diagnostic.click();
+    const fault = await (await captureB).json();
+    await page.waitForFunction(() => document.querySelector("#diagnostic-confirmed").textContent === "2"
+      && !document.querySelector("#diagnostic-result").hidden);
+    await pinB.focus();
+    await pinB.press("Enter");
+    assert.equal(await page.locator("#comparison-b").textContent(), "#" + fault.run_id);
+    assert.notEqual(fault.run_id, receipt.run_id);
+    assert.equal(fault.comparison.stop_entries.sensor_stop, 1);
+    assert.equal(fault.violations.length, 0);
+    const recorded = await (await page.request.get(address + "api/export?kind=events")).json();
+    const events = recorded.map(row => row.payload);
+    for (const measured of fault.comparison.timings) {
+      const first = events.find(x => x.car_id === measured.car_id && x.type === "dispatched");
+      const finish = events.find(x => x.car_id === measured.car_id && x.type === "parked");
+      assert.ok(first && finish);
+      assert.equal(measured.slot_id, finish.slot_id);
+      assert.ok(Math.abs(measured.duration_model_s - (finish.sim_time - first.sim_time)) < 0.000001);
+    }
+    const row = name => page.getByRole("row").filter({has:page.getByRole("rowheader",{name,exact:true})});
+    assert.deepEqual(await row("Érzékelőhiba miatti megállások").getByRole("cell").allTextContents(), ["0","1","+1"]);
+    assert.equal((await row("Nyugtázott parkolások").getByRole("cell").allTextContents()).slice(0,2).join(","),"2,2");
+    const aFirst = receipt.comparison.timings.find(x => x.car_id === "CAR01");
+    const bFirst = fault.comparison.timings.find(x => x.car_id === "CAR01");
+    const delta = Math.round((bFirst.duration_model_s - aFirst.duration_model_s) * 100) / 100;
+    assert.equal(aFirst.slot_id, bFirst.slot_id);
+    const stopEvent = events.find(x => x.car_id === "CAR01" && x.type === "state_changed" && x.state === "sensor_stop");
+    assert.ok(stopEvent && Number.isFinite(stopEvent.sim_time));
+    const displayedDelta = await row("CAR01 ideje").getByRole("cell").last().textContent();
+    assert.equal(displayedDelta, (delta > 0 ? "+" : "") + new Intl.NumberFormat("hu-HU",{maximumFractionDigits:2}).format(delta || 0) + " s");
+    for (const width of [320,390,1280]) {
+      await page.setViewportSize({width,height:720});
+      assert.ok(await page.evaluate(() => document.querySelector(".comparison-table").getBoundingClientRect().right <= innerWidth
+        && document.documentElement.scrollWidth <= document.documentElement.clientWidth), "comparison overflows at " + width);
+    }
+    for (const [label, mutate] of [
+      ["Eltérő célhely", sample => {sample.comparison.timings.find(x => x.car_id === "CAR01").slot_id = "P99";}],
+      ["Naplóeltérés", sample => {sample.violations.push({code:"transition_not_enabled", car_id:"CAR01"});}],
+    ]) {
+      const fixture = structuredClone(fault);
+      mutate(fixture);
+      await page.route(endpoint, route => route.fulfill({json:fixture}), {times:1});
+      await diagnostic.click();
+      await pinB.click();
+      assert.equal(await row("CAR01 ideje").getByRole("cell").last().textContent(), label);
+    }
+    await page.locator("#comparison-clear").click();
+    assert.equal(await page.locator("#comparison-output").isVisible(), false);
     await page.route("**/api/state", async route => {
       const live = await route.fetch();
       const state = await live.json();
@@ -168,7 +239,7 @@ async function main() {
     assert.equal(await page.locator("#play").isDisabled(), true);
     assert.match(await page.locator("#map-status").textContent(), /99\.0 s régi/);
     assert.deepEqual(pageErrors, []);
-    process.stdout.write("Chromium OK: 320/390/1280 px, fázissor, AX, billentyűzet, futásváltás, MQTT-parkolás, frissesség.\n");
+    process.stdout.write("Chromium OK: 320/390/1280 px, fázissor, AX, billentyűzet, futásváltás, MQTT-parkolás, két külön futás összehasonlítása, frissesség.\n");
   } finally {
     if (browser) await browser.close();
     if (service.exitCode === null) {

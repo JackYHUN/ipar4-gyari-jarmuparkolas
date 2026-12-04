@@ -235,6 +235,14 @@ function control(action, data = {}) {
 function showError(message) { $("error").hidden = false; $("error").textContent = message; }
 $("diagnostic-check").addEventListener("click", checkDiagnostics);
 $("diagnostic-download").addEventListener("click", downloadDiagnostics);
+$("comparison-pin-a").addEventListener("click", () => pinComparison("a"));
+$("comparison-pin-b").addEventListener("click", () => pinComparison("b"));
+$("comparison-clear").addEventListener("click", () => {
+  comparison.a = comparison.b = null;
+  renderComparison("A rögzített futások törölve.");
+  if (!$("diagnostic-result").hidden) $("comparison-pin-a").focus({preventScroll:true});
+  else $("diagnostic-check").focus({preventScroll:true});
+});
 $("play").addEventListener("click", () => control(state?.paused ? "resume" : "pause"));
 $("reset").addEventListener("click", () => control("reset"));
 $("spawn-parked").addEventListener("click", spawnParked);
@@ -385,6 +393,64 @@ const diagnosticLabels = new Map([
 ]);
 let diagnosticRun = null, diagnosticRequest = null, diagnosticSnapshot = null;
 
+const comparison = {a:null, b:null};
+const comparisonNumber = new Intl.NumberFormat("hu-HU", {maximumFractionDigits:2});
+const comparisonTime = value => Number.isFinite(value) ? comparisonNumber.format(value) + " s" : "—";
+
+function pinComparison(side) {
+  const snapshot = diagnosticSnapshot;
+  if (!snapshot?.comparison || snapshot.run_id !== diagnosticRun || !snapshot.final_places.length) return;
+  const other = side === "a" ? comparison.b : comparison.a;
+  if (other?.run_id === snapshot.run_id) {
+    set("comparison-status", "Az A és a B külön futás legyen. Indíts új futást.");
+    return;
+  }
+  comparison[side] = snapshot;
+  renderComparison((side === "a" ? "A" : "B") + " rögzítve: #" + snapshot.run_id + ".");
+}
+
+function renderComparison(message) {
+  const {a, b} = comparison;
+  $("comparison-clear").disabled = !(a || b);
+  $("comparison-output").hidden = !(a || b);
+  set("comparison-status", message);
+  set("comparison-a", a ? "#" + a.run_id : "");
+  set("comparison-b", b ? "#" + b.run_id : "");
+  const rows = [];
+  function row(label, av, bv, delta = "—", metaA = "", metaB = "") {
+    const cell = (value, meta) => "<td>" + esc(value) + (meta ? "<small>" + esc(meta) + "</small>" : "") + "</td>";
+    rows.push("<tr><th scope='row'>" + esc(label) + "</th>" + cell(av, metaA) + cell(bv, metaB) + cell(delta) + "</tr>");
+  }
+  const metrics = [
+    ["Nyugtázott parkolások", run => run.confirmed.length],
+    ["Nem lezárt parkolások", run => run.incomplete],
+    ["Gyalogos miatti megállások", run => run.comparison.stop_entries.pedestrian_stop],
+    ["Érzékelőhiba miatti megállások", run => run.comparison.stop_entries.sensor_stop],
+    ["Kapcsolatkimaradás miatti megállások", run => run.comparison.stop_entries.communication_stop],
+    ["Naplóeltérések", run => run.violations.length],
+  ];
+  for (const [label, value] of metrics) {
+    const av = a ? value(a) : "—", bv = b ? value(b) : "—";
+    const delta = a && b ? bv - av : null;
+    row(label, av, bv, delta === null ? "—" : (delta > 0 ? "+" : "") + delta);
+  }
+  const cars = new Set([a,b].flatMap(run => run?.final_places.map(item => item.car_id) || []));
+  for (const car of [...cars].sort()) {
+    const ta = a?.comparison.timings.find(item => item.car_id === car);
+    const tb = b?.comparison.timings.find(item => item.car_id === car);
+    const at = ta?.duration_model_s, bt = tb?.duration_model_s;
+    let deltaText = "—";
+    if (ta && tb && ta.slot_id !== tb.slot_id) deltaText = "Eltérő célhely";
+    else if (ta && tb && (a.violations.length || b.violations.length)) deltaText = "Naplóeltérés";
+    else if (Number.isFinite(at) && Number.isFinite(bt)) {
+      const delta = Math.round((bt - at) * 100) / 100;
+      deltaText = (delta > 0 ? "+" : "") + comparisonTime(delta || 0);
+    }
+    row(car + " ideje", comparisonTime(at), comparisonTime(bt), deltaText, ta?.slot_id, tb?.slot_id);
+  }
+  $("comparison-metrics").innerHTML = rows.join("");
+}
+
 function downloadDiagnostics() {
   const snapshot = diagnosticSnapshot;
   if (!snapshot || snapshot.run_id !== diagnosticRun) return;
@@ -458,6 +524,9 @@ async function checkDiagnostics() {
       : confirmed.length + " nyugtázva, " + violations.length + " naplóeltérés.";
     set("diagnostic-status", "Futás: #" + data.run_id + " · Ellenőrizve: " + time + ". " + summary);
     diagnosticSnapshot = data;
+    const canPin = Boolean(data.comparison && final_places.length);
+    $("comparison-pin-a").disabled = !canPin;
+    $("comparison-pin-b").disabled = !canPin;
     $("diagnostic-result").hidden = false;
   } catch (error) {
     if (diagnosticRequest === controller && timedOut)

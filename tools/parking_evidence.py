@@ -36,11 +36,20 @@ def parse_lines(lines, name):
         yield value
 
 
-def trace(records):
+STOP_STATES = ("pedestrian_stop", "sensor_stop", "communication_stop")
+
+
+def model_time(value):
+    return value if type(value) in (int, float) and 0 <= value <= 1e12 else None
+
+
+def trace(records, *, include_comparison=False):
     places, identities, seats = {}, {}, {}
     observations, violations, commits = [], [], []
     seen, seen_observations = {}, set()
     fired = Counter()
+    started, elapsed = {}, {}
+    stop_entries = Counter()
     duplicates = 0
 
     def note(target, code, payload):
@@ -58,7 +67,9 @@ def trace(records):
         state = p.get("state")
         signal = ("late_pedestrian" if event == "late_pedestrian" else
                   OBSERVATIONS.get(state) if event == "state_changed" and isinstance(state, str) else None)
-        if not isinstance(event, str) or (event not in TRANSITIONS and not signal):
+        stop = (include_comparison and event == "state_changed"
+                and state in STOP_STATES and p.get("previous") != state)
+        if not isinstance(event, str) or (event not in TRANSITIONS and not signal and not stop):
             continue
         run, car, msg = (p.get(k) for k in ("run_id", "car_id", "message_id"))
         if not all(isinstance(s, str) and s for s in (run, car, msg)):
@@ -67,6 +78,8 @@ def trace(records):
         key = (run, car)
         identity = tuple(p.get(k) for k in ("request_id", "slot_id", "reservation_id"))
         signature = (car, event, state, identity, p.get("sim_time"))
+        if include_comparison and event == "state_changed":
+            signature += (p.get("previous"),)
         message_key = (run, msg)
         if message_key in seen:
             if signature == seen[message_key]:
@@ -75,10 +88,14 @@ def trace(records):
                 note(violations, "conflicting_message_id", p)
             continue
         seen[message_key] = signature
+        if stop:
+            stop_entries[state] += 1
         if signal:
             if (key, signal) not in seen_observations:
                 note(observations, signal, p)
                 seen_observations.add((key, signal))
+            continue
+        if event not in TRANSITIONS:
             continue
         source, target = TRANSITIONS[event]
         current = places.get(key, "idle")
@@ -104,13 +121,26 @@ def trace(records):
             identities[key] = identity
         places[key] = target
         fired[event] += 1
+        if include_comparison and event == "dispatched":
+            started[key] = model_time(p.get("sim_time"))
         if event == "parked":
             commits.append({"run_id": run, "car_id": car, "slot_id": identity[1]})
+            if include_comparison:
+                start, end = started.get(key), model_time(p.get("sim_time"))
+                if start is not None and end is not None and end >= start:
+                    elapsed[key] = round(end - start, 6)
     final = [{"run_id": run, "car_id": car, "place": place}
              for (run, car), place in sorted(places.items())]
-    return {"fired": dict(fired), "duplicate_deliveries": duplicates, "final_places": final,
-            "confirmed": commits, "incomplete": sum(row["place"] != "confirmed" for row in final),
-            "observations": observations, "violations": violations}
+    result = {"fired": dict(fired), "duplicate_deliveries": duplicates, "final_places": final,
+              "confirmed": commits, "incomplete": sum(row["place"] != "confirmed" for row in final),
+              "observations": observations, "violations": violations}
+    if include_comparison:
+        result["comparison"] = {
+            "stop_entries": {state: stop_entries[state] for state in STOP_STATES},
+            "timings": [{**row, "duration_model_s": elapsed.get((row["run_id"], row["car_id"]))}
+                        for row in commits],
+        }
+    return result
 
 
 def percentile(values, proportion):

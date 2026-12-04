@@ -39,7 +39,29 @@
       </div>
       <button class="button" type="button" id="diagnostic-download">
         <span class="icon icon-file-text" aria-hidden="true"></span>Pillanatkép mentése <span class="file-type">JSON ↓</span></button>
+      <div class="comparison-buttons" role="group" aria-label="Rögzítés összehasonlításhoz">
+        <button class="button" type="button" id="comparison-pin-a">Rögzítés A-ként</button>
+        <button class="button" type="button" id="comparison-pin-b">Rögzítés B-ként</button>
+      </div>
       <p class="diagnostic-note">A mentett ellenőrzés a vizsgált naplórészlet lenyomatát is tartalmazza. A még futó vagy megszakított folyamat nem hiba. Az ellenőrzés az észlelt események sorrendjét vizsgálja, nem a jármű fizikai biztonságát.</p>
+    </div>
+  </div>
+</section>
+<section class="card comparison-card" aria-labelledby="comparison-title">
+  <div class="card-head diagnostic-head">
+    <div><h3 id="comparison-title">Futások összehasonlítása</h3>
+      <p>Rögzíts egy alapfutást A-ként, indíts új futást, majd rögzítsd a próbát B-ként. Az új futás nem törli a rögzített eredményeket; az oldal újratöltése igen.</p></div>
+    <button class="button" type="button" id="comparison-clear" disabled>Tábla törlése</button>
+  </div>
+  <div class="diagnostic-body">
+    <p id="comparison-status" role="status">Még nincs rögzített futás.</p>
+    <div class="comparison-scroll" id="comparison-output" hidden>
+      <table class="comparison-table">
+        <caption class="sr-only">A két futás naplójából számított értékek</caption>
+        <thead><tr><th scope="col">Mutató</th><th scope="col">A <span id="comparison-a"></span></th><th scope="col">B <span id="comparison-b"></span></th><th scope="col">B − A</th></tr></thead>
+        <tbody id="comparison-metrics"></tbody>
+      </table>
+      <p class="diagnostic-note">A parkolási idő a kiküldéstől a nyugtázásig mért modellidő. Időkülönbséget csak azonos célhelyre befejezett, naplóeltérés nélküli parkolásnál mutatunk. A megállások száma állapotbelépés, nem időtartam. Csak azonos kiinduló beállításokból következtess a próba hatására.</p>
     </div>
   </div>
 </section>

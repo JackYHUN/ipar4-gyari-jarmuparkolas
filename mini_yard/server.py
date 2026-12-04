@@ -41,7 +41,7 @@ def trace_snapshot(path, size):
                     raise ValueError("Expected an object in MQTT log")
                 yield record
 
-    result = trace(records())
+    result = trace(records(), include_comparison=True)
     return {"source_bytes": size, "source_sha256": digest.hexdigest(), **result}
 
 

@@ -38,3 +38,11 @@ Tananyag: [Ipar 4.0, diszkrét események/Petri-hálók és ipari hálózatok](h
 A felső **Próbák** link közvetlenül a beavatkozási kapcsolókhoz ugrik. Az **MQTT és napló → Futásdiagnosztika → Napló ellenőrzése** gomb a jelenlegi futás rögzített naplórészletét ellenőrzi, és ugyanazt a Petri-ellenőrzőt futtatja, mint a CLI. Az eredmény járművenként mutatja a nyugtázott vagy folyamatban lévő parkolást, külön listázza a jelzéseket és a naplóeltéréseket, és új futáskor törlődik. A panel kérésre frissül. Az aktív futás naplója később bővülhet. 16 MiB felett használd az MQTT JSONL-exportot és a parancssori ellenőrzőt.
 
 A **Pillanatkép mentése** gomb a már megjelenített ellenőrzést menti, nem indít új lekérdezést. A jelentésben benne van a futásazonosító, az ellenőrzés UTC-időpontja, az elemzett naplóprefix mérete (source_bytes) és SHA-256 lenyomata (source_sha256). Ha az MQTT JSONL-export később készült, a jelentés az export első source_bytes bájtjával vethető össze. Az üres, még nem értékelhető futást a felület külön jelzi; sérült vagy félbeszakadt naplórészletre nem ad sikeres eredményt.
+
+### Két futás összehasonlítása
+
+1. Az alapfutás befejezésekor kattints a **Napló ellenőrzése**, majd a **Rögzítés A-ként** gombra.
+2. Indíts új futást azonos beállításokkal, és csak a vizsgált beavatkozást változtasd meg. A végén ellenőrizd a friss naplót, majd válaszd a **Rögzítés B-ként** gombot.
+3. A két azonosító és a számok a **Futások összehasonlítása** táblában jelennek meg. A rögzített jelentések új futást túlélnek, az oldal újratöltése vagy a **Tábla törlése** elfelejti őket. Egy futás nem lehet mindkét oszlopban.
+
+A panel a nyugtázások mellett a gyalogos-, érzékelő- és kapcsolatkimaradási megállásba történő, egyedi MQTT-eseményként naplózott belépéseket számolja, nem azok időtartamát. A jármű ideje az elfogadott kiküldési és nyugtázási esemény modellidejének különbsége; nyugtázás vagy érvényes időpont nélkül nincs mért idő. B−A időkülönbség csak azonos célhelyre befejezett, naplóeltérés nélküli parkolásnál jelenik meg. A modellidő nem azonos a falióra szerinti idővel. A tábla két próba leíró összevetése: eltérő induló feltételek mellett a különbség nem tulajdonítható egyetlen beavatkozásnak.
