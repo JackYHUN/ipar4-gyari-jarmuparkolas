@@ -29,7 +29,8 @@
     <div id="diagnostic-result" hidden>
       <dl class="diagnostic-counts">
         <div><dt>Nyugtázva</dt><dd id="diagnostic-confirmed">0</dd></div>
-        <div><dt>Nem lezárt</dt><dd id="diagnostic-incomplete">0</dd></div>
+        <div><dt>Megkezdett, nem lezárt</dt><dd id="diagnostic-incomplete">0</dd></div>
+        <div><dt>Kiküldési nyom nélkül</dt><dd id="diagnostic-unobserved">0</dd></div>
         <div><dt>Megfigyelt jelzések</dt><dd id="diagnostic-observations">0</dd></div>
         <div><dt>Naplóeltérések</dt><dd id="diagnostic-violations">0</dd></div>
       </dl>
@@ -61,7 +62,7 @@
         <thead><tr><th scope="col">Mutató</th><th scope="col">A <span id="comparison-a"></span></th><th scope="col">B <span id="comparison-b"></span></th><th scope="col">B − A</th></tr></thead>
         <tbody id="comparison-metrics"></tbody>
       </table>
-      <p class="diagnostic-note">A parkolási idő a kiküldéstől a nyugtázásig mért modellidő. Időkülönbséget csak azonos célhelyre befejezett, naplóeltérés nélküli parkolásnál mutatunk. A megállások száma állapotbelépés, nem időtartam. Csak azonos kiinduló beállításokból következtess a próba hatására.</p>
+      <p class="diagnostic-note">A parkolási idő a kiküldéstől a nyugtázásig mért modellidő. Időkülönbséget csak két teljes, naplóeltérés nélküli futásban, azonos célhelyre mutatunk. A „kiküldési nyom nélkül” azt jelenti, hogy a pillanatképben nem látszik az autó kiküldése. A megállások száma állapotbelépés, nem időtartam. Csak azonos kiinduló beállításokból következtess a próba hatására.</p>
     </div>
   </div>
 </section>

@@ -414,16 +414,19 @@ function renderComparison(message) {
   $("comparison-clear").disabled = !(a || b);
   $("comparison-output").hidden = !(a || b);
   set("comparison-status", message);
-  set("comparison-a", a ? "#" + a.run_id : "");
-  set("comparison-b", b ? "#" + b.run_id : "");
+  const runLabel = run => run ? "#" + run.run_id + " · " + (run.coverage.complete ? "Teljes" : "Részfutás") : "";
+  set("comparison-a", runLabel(a));
+  set("comparison-b", runLabel(b));
   const rows = [];
   function row(label, av, bv, delta = "—", metaA = "", metaB = "") {
     const cell = (value, meta) => "<td>" + esc(value) + (meta ? "<small>" + esc(meta) + "</small>" : "") + "</td>";
     rows.push("<tr><th scope='row'>" + esc(label) + "</th>" + cell(av, metaA) + cell(bv, metaB) + cell(delta) + "</tr>");
   }
   const metrics = [
-    ["Nyugtázott parkolások", run => run.confirmed.length],
-    ["Nem lezárt parkolások", run => run.incomplete],
+    ["Tervezett autók", run => run.coverage.planned],
+    ["Nyugtázott parkolások", run => run.coverage.confirmed],
+    ["Megkezdett, nem lezárt", run => run.coverage.started_unconfirmed],
+    ["Kiküldési nyom nélkül", run => run.coverage.unobserved],
     ["Gyalogos miatti megállások", run => run.comparison.stop_entries.pedestrian_stop],
     ["Érzékelőhiba miatti megállások", run => run.comparison.stop_entries.sensor_stop],
     ["Kapcsolatkimaradás miatti megállások", run => run.comparison.stop_entries.communication_stop],
@@ -441,7 +444,8 @@ function renderComparison(message) {
     const at = ta?.duration_model_s, bt = tb?.duration_model_s;
     let deltaText = "—";
     if (ta && tb && ta.slot_id !== tb.slot_id) deltaText = "Eltérő célhely";
-    else if (ta && tb && (a.violations.length || b.violations.length)) deltaText = "Naplóeltérés";
+    else if (a && b && (a.violations.length || b.violations.length)) deltaText = "Naplóeltérés";
+    else if (a && b && (!a.coverage.complete || !b.coverage.complete)) deltaText = "Részfutás";
     else if (Number.isFinite(at) && Number.isFinite(bt)) {
       const delta = Math.round((bt - at) * 100) / 100;
       deltaText = (delta > 0 ? "+" : "") + comparisonTime(delta || 0);
@@ -503,9 +507,10 @@ async function checkDiagnostics() {
       set("diagnostic-status", "Közben új futás indult. Kérj új ellenőrzést.");
       return;
     }
-    const {confirmed, incomplete, final_places, observations, violations} = data;
+    const {confirmed, coverage, final_places, observations, violations} = data;
     set("diagnostic-confirmed", confirmed.length);
-    set("diagnostic-incomplete", incomplete);
+    set("diagnostic-incomplete", coverage.started_unconfirmed);
+    set("diagnostic-unobserved", coverage.unobserved);
     set("diagnostic-observations", observations.length);
     set("diagnostic-violations", violations.length);
     const slots = new Map(confirmed.map(row => [row.car_id, row.slot_id]));
@@ -521,10 +526,10 @@ async function checkDiagnostics() {
     const time = new Date(data.generated_utc).toLocaleTimeString("hu-HU");
     const summary = final_places.length === 0 && violations.length === 0
       ? "Még nincs értékelhető parkolási folyamat a naplóban."
-      : confirmed.length + " nyugtázva, " + violations.length + " naplóeltérés.";
+      : coverage.confirmed + "/" + coverage.planned + " nyugtázva, " + violations.length + " naplóeltérés.";
     set("diagnostic-status", "Futás: #" + data.run_id + " · Ellenőrizve: " + time + ". " + summary);
     diagnosticSnapshot = data;
-    const canPin = Boolean(data.comparison && final_places.length);
+    const canPin = Boolean(data.comparison && data.coverage && final_places.length);
     $("comparison-pin-a").disabled = !canPin;
     $("comparison-pin-b").disabled = !canPin;
     $("diagnostic-result").hidden = false;

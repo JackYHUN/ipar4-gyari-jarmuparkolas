@@ -103,6 +103,7 @@ async function main() {
     assert.ok(await pinA.isDisabled());
     assert.match(await page.locator("#diagnostic-status").textContent(), /nincs értékelhető/);
     assert.equal(await page.locator("#diagnostic-confirmed").textContent(), "0");
+    assert.equal(await page.locator("#diagnostic-unobserved").textContent(), "2");
     assert.equal(await page.evaluate(() => document.activeElement.id), "diagnostic-check");
     const ax = await page.context().newCDPSession(page);
     const { nodes } = await ax.send("Accessibility.getFullAXTree");
@@ -145,7 +146,7 @@ async function main() {
     assert.equal(receipt.run_id, oldRun.slice(1));
     assert.deepEqual(receipt.confirmed.map(row => row.car_id).sort(), ["CAR01","CAR02"]);
     await pinA.click();
-    assert.equal(await page.locator("#comparison-a").textContent(), oldRun);
+    assert.equal(await page.locator("#comparison-a").textContent(), oldRun + " · Teljes");
     await pinB.click();
     assert.match(await page.locator("#comparison-status").textContent(), /külön futás/);
     assert.equal(await page.locator("#comparison-b").textContent(), "");
@@ -165,7 +166,7 @@ async function main() {
     assert.match(await page.locator("#diagnostic-status").textContent(), /Új futás indult/);
     await secondPage.close();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Szüneteltetve");
-    assert.equal(await page.locator("#comparison-a").textContent(), oldRun);
+    assert.equal(await page.locator("#comparison-a").textContent(), oldRun + " · Teljes");
     const sensor = page.locator('[data-action="sensor_failure"]');
     await sensor.click();
     await page.waitForFunction(() => document.querySelector('[data-action="sensor_failure"]').ariaPressed === "true");
@@ -182,6 +183,15 @@ async function main() {
     }
     const stopped = sample => sample.world.cars.some(car => car.id === "CAR01" && car.state === "sensor_stop");
     const {sim_time: stoppedAt} = await waitForObservedState(stopped, "sensor stop");
+    const row = name => page.getByRole("row").filter({has:page.getByRole("rowheader",{name,exact:true})});
+    const capturePartial = page.waitForResponse(response => response.url().endsWith("kind=diagnostics") && response.ok());
+    await diagnostic.click();
+    const partial = await (await capturePartial).json();
+    assert.deepEqual(partial.coverage, {planned:2, confirmed:0, started_unconfirmed:1, unobserved:1, complete:false});
+    await pinB.click();
+    assert.equal(await page.locator("#comparison-b").textContent(), "#" + partial.run_id + " · Részfutás");
+    assert.deepEqual(await row("Kiküldési nyom nélkül").getByRole("cell").allTextContents(), ["0","1","+1"]);
+    assert.equal(await row("CAR01 ideje").getByRole("cell").last().textContent(), "Részfutás");
     // Match the observed state and elapsed model time, not a pending Promise or a wall-clock sleep.
     await waitForObservedState(sample => stopped(sample) && sample.sim_time >= stoppedAt + 3, "held sensor stop");
     await sensor.click();
@@ -193,7 +203,9 @@ async function main() {
       && !document.querySelector("#diagnostic-result").hidden);
     await pinB.focus();
     await pinB.press("Enter");
-    assert.equal(await page.locator("#comparison-b").textContent(), "#" + fault.run_id);
+    assert.equal(await page.locator("#comparison-b").textContent(), "#" + fault.run_id + " · Teljes");
+    assert.equal(fault.run_id, partial.run_id);
+    assert.deepEqual(fault.coverage, {planned:2, confirmed:2, started_unconfirmed:0, unobserved:0, complete:true});
     assert.notEqual(fault.run_id, receipt.run_id);
     assert.equal(fault.comparison.stop_entries.sensor_stop, 1);
     assert.equal(fault.violations.length, 0);
@@ -206,7 +218,6 @@ async function main() {
       assert.equal(measured.slot_id, finish.slot_id);
       assert.ok(Math.abs(measured.duration_model_s - (finish.sim_time - first.sim_time)) < 0.000001);
     }
-    const row = name => page.getByRole("row").filter({has:page.getByRole("rowheader",{name,exact:true})});
     assert.deepEqual(await row("Érzékelőhiba miatti megállások").getByRole("cell").allTextContents(), ["0","1","+1"]);
     assert.equal((await row("Nyugtázott parkolások").getByRole("cell").allTextContents()).slice(0,2).join(","),"2,2");
     const aFirst = receipt.comparison.timings.find(x => x.car_id === "CAR01");

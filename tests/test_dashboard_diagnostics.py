@@ -9,12 +9,13 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from mini_yard.server import DASHBOARD_TRACE_LIMIT_BYTES, make_server
-from tests.test_parking_evidence import complete
+from tests.test_parking_evidence import complete, event
 
 
 class DashboardDiagnosticsTest(unittest.TestCase):
     def setUp(self):
         self.app = Mock()
+        self.app.config = {"car_count": 3}
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = root / "test-log.jsonl"
         self.data = b"".join((json.dumps(row) + "\n").encode() for row in complete())
@@ -44,6 +45,20 @@ class DashboardDiagnosticsTest(unittest.TestCase):
         self.assertEqual(result["source_sha256"], hashlib.sha256(self.data).hexdigest())
         self.assertEqual(result["confirmed"], [{"run_id":"run","car_id":"CAR01","slot_id":"P01"}])
         self.assertEqual(result["violations"], [])
+        self.assertEqual(result["coverage"], {"planned":3, "confirmed":1,
+            "started_unconfirmed":0, "unobserved":2, "complete":False})
+
+    def test_coverage_distinguishes_unseen_and_unconfirmed_and_ignores_foreign_ids(self):
+        rows = complete() + [event("dispatched", "x", car="CAR02"),
+                             event("dispatched", "x", car="CAR03", run="different"),
+                             event("dispatched", "outside", car="CAR06")]
+        data = b"".join((json.dumps(row) + "\n").encode() for row in rows)
+        self.path.write_bytes(data)
+        self.app.export_source.return_value = ("run", self.path, len(data))
+        with urlopen(self.url, timeout=4) as response:
+            result = json.load(response)
+        self.assertEqual(result["coverage"], {"planned":3, "confirmed":1,
+            "started_unconfirmed":1, "unobserved":1, "complete":False})
 
     def test_large_export_is_not_scanned(self):
         self.app.export_source.return_value = ("run", self.path, DASHBOARD_TRACE_LIMIT_BYTES + 1)
@@ -79,3 +94,5 @@ class DashboardDiagnosticsTest(unittest.TestCase):
             result = json.load(response)
         self.assertEqual(result["source_bytes"], 0)
         self.assertEqual(result["final_places"], [])
+        self.assertEqual(result["coverage"], {"planned":3, "confirmed":0,
+            "started_unconfirmed":0, "unobserved":3, "complete":False})

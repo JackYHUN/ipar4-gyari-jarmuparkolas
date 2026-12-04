@@ -45,6 +45,18 @@ def trace_snapshot(path, size):
     return {"source_bytes": size, "source_sha256": digest.hexdigest(), **result}
 
 
+def run_coverage(result, run_id, car_count):
+    """Distinguish unseen cars from cars seen but not acknowledged in a snapshot."""
+    planned = {f"CAR{i + 1:02d}" for i in range(car_count)}
+    phases = {row["car_id"]: row["place"] for row in result["final_places"]
+              if row["run_id"] == run_id and row["car_id"] in planned}
+    confirmed = sum(phase == "confirmed" for phase in phases.values())
+    return {"planned": car_count, "confirmed": confirmed,
+            "started_unconfirmed": len(phases) - confirmed,
+            "unobserved": car_count - len(phases),
+            "complete": confirmed == car_count}
+
+
 class _RequestInput(io.RawIOBase):
     """Keep a single read buffer while bounding the request line and headers."""
 
@@ -190,6 +202,9 @@ def make_server(app, port):
                         {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))
                 return self.send(200, json.dumps({
                     "run_id": run_id, "generated_utc": datetime.now(timezone.utc).isoformat(),
+                    # Application configuration is fixed across all its resets. The
+                    # remaining coverage fields come only from the bounded log.
+                    "coverage": run_coverage(result, run_id, app.config["car_count"]),
                     **result,
                 }, ensure_ascii=False, allow_nan=False))
             records = app.export_records(path, size)
