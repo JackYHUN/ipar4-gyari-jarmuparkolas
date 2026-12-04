@@ -32,3 +32,7 @@ A vizsgálat nem teljes állapottér-bejárás, nem hitelesíti a nyers adat ere
 A parancs a kampány `observed_consistency_ms` értékeit dolgozza fel, a bemelegítéseket kizárja. A megfigyelt válaszidő a művelet kezdeményezésétől a konzisztens megfigyelői állapot első sikeres lekérdezéséig tart, így nem puszta hálózati késleltetés. Az egyes feltételek P50, P95 és P95–P50 mutatója műveletszintű, leíró statisztika, lineárisan interpolált mintakvantilissel. A páros elemzés továbbra is futásonkénti mediánokon alapul; a műveleteket nem kezeli független kísérleti ismétlésként. Hiányos vagy azonos futásokat újrahasználó páros vizsgálatot nem fogad el.
 
 Tananyag: [Ipar 4.0, diszkrét események/Petri-hálók és ipari hálózatok](https://www.unigaku.com/courses/industry-40/).
+
+## Futásdiagnosztika a műszerfalon
+
+A felső **Próbák** link közvetlenül a beavatkozási kapcsolókhoz ugrik. Az **MQTT és napló → Futásdiagnosztika → Napló ellenőrzése** gomb a jelenlegi futás rögzített naplórészletét ellenőrzi, és ugyanazt a Petri-ellenőrzőt futtatja, mint a CLI. Az eredmény járművenként mutatja a nyugtázott vagy folyamatban lévő parkolást, külön listázza a jelzéseket és a naplóeltéréseket, és új futáskor törlődik. A panel kérésre frissül. Az aktív futás naplója később bővülhet. 16 MiB felett használd az MQTT JSONL-exportot és a parancssori ellenőrzőt.

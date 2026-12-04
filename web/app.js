@@ -233,6 +233,7 @@ function control(action, data = {}) {
   return controlQueue;
 }
 function showError(message) { $("error").hidden = false; $("error").textContent = message; }
+$("diagnostic-check").addEventListener("click", checkDiagnostics);
 $("play").addEventListener("click", () => control(state?.paused ? "resume" : "pause"));
 $("reset").addEventListener("click", () => control("reset"));
 $("spawn-parked").addEventListener("click", spawnParked);
@@ -263,6 +264,7 @@ function selectCar(id, showDetails = false, focusDetails = false) {
   if (showDetails && window.matchMedia("(max-width: 950px)").matches) {
     if (focusDetails) $("car-select").focus({preventScroll:true});
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    updateHeaderOffset();
     document.querySelector(".inspector").scrollIntoView({block:"start", behavior});
   }
 }
@@ -279,7 +281,7 @@ function updateMarkup(id, markup) {
   }
 }
 function lifecycleStep(car) {
-  if (!car) return -1;
+  if (!car || car.state === "waiting") return -1;
   if (car.state === "parked") return 3;
   if (car.timing?.maneuver_start_s != null) return 2;
   return car.slot_id && !["waiting", "requesting"].includes(car.state) ? 1 : 0;
@@ -342,6 +344,7 @@ function render() {
   const runChanged = historyRun !== state.run_id;
   if (runChanged) {
     historyRun = state.run_id;
+    clearDiagnostics(historyRun);
     messageHistory = [];
     seenMessages.clear();
     displayedMessages.clear();
@@ -359,6 +362,85 @@ function render() {
   renderMessages(runChanged);
   syncPendingControls();
   if (transportError) markStale();
+}
+
+
+const diagnosticPlaces = new Map([
+  ["dispatched", "Kiküldve"], ["reserved", "Hely lefoglalva"],
+  ["reported", "Véghelyzet jelentve"], ["confirmed", "Parkolás nyugtázva"],
+]);
+const diagnosticLabels = new Map([
+  ["late_pedestrian", "Késői gyalogosjel"],
+  ["sensor_fault_state", "Érzékelőhiba miatti megállás"],
+  ["communication_stop_state", "Kapcsolatkimaradás miatti megállás"],
+  ["confirmation_reconciliation", "Foglalás újraegyeztetése"],
+  ["parking_error_state", "Parkolási hiba"],
+  ["missing_event_identity", "Hiányos eseményazonosító"],
+  ["conflicting_message_id", "Ütköző üzenetazonosító"],
+  ["missing_reservation_identity", "Hiányos foglalásazonosító"],
+  ["reservation_identity_changed", "Megváltozott foglalásazonosító"],
+  ["transition_not_enabled", "Nem várt eseménysorrend"],
+  ["duplicate_autonomous_slot", "Két jármű azonos foglalása"],
+]);
+let diagnosticRun = null, diagnosticRequest = null;
+
+function clearDiagnostics(runId) {
+  if (diagnosticRun === runId) return;
+  const previous = diagnosticRun;
+  diagnosticRun = runId;
+  diagnosticRequest?.abort();
+  diagnosticRequest = null;
+  $("diagnostic-check").removeAttribute("aria-disabled");
+  $("diagnostic-result").hidden = true;
+  if (previous !== null) set("diagnostic-status", "Új futás indult. A korábbi ellenőrzés már nem érvényes.");
+}
+
+async function checkDiagnostics() {
+  if (!diagnosticRun || diagnosticRequest) return;
+  const expectedRun = diagnosticRun;
+  const controller = new AbortController();
+  diagnosticRequest = controller;
+  $("diagnostic-check").setAttribute("aria-disabled", "true");
+  $("diagnostic-result").hidden = true;
+  set("diagnostic-status", "A futásnapló ellenőrzése…");
+  try {
+    const response = await fetch("/api/export?kind=diagnostics", {
+      cache:"no-store", signal:AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+    });
+    const data = await response.json();
+    if (diagnosticRequest !== controller || diagnosticRun !== expectedRun) return;
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    if (data.run_id !== expectedRun) {
+      set("diagnostic-status", "Közben új futás indult. Kérj új ellenőrzést.");
+      return;
+    }
+    const {confirmed, incomplete, final_places, observations, violations} = data;
+    set("diagnostic-confirmed", confirmed.length);
+    set("diagnostic-incomplete", incomplete);
+    set("diagnostic-observations", observations.length);
+    set("diagnostic-violations", violations.length);
+    const slots = new Map(confirmed.map(row => [row.car_id, row.slot_id]));
+    $("diagnostic-cars").innerHTML = final_places.map(row => {
+      const slot = slots.get(row.car_id);
+      return `<li><strong>${esc(row.car_id)}</strong> · ${esc(diagnosticPlaces.get(row.place) || row.place)}${slot ? ` (${esc(slot)})` : ""}</li>`;
+    }).join("") || "<li>Még nincs parkolási esemény a naplóban.</li>";
+    const ordered = [...observations.map(row => [row, false]), ...violations.map(row => [row, true])]
+      .sort(([a],[b]) => num(b.sim_time, -1) - num(a.sim_time, -1));
+    $("diagnostic-findings").innerHTML = ordered.slice(0, 6).map(([row, violation]) =>
+      `<li><strong>${violation ? "Eltérés" : "Jelzés"}</strong> · ${esc(row.car_id || "Rendszer")} · ${esc(diagnosticLabels.get(row.code) || row.code)}${Number.isFinite(row.sim_time) ? ` (${fmt(row.sim_time)} modell-s)` : ""}</li>`
+    ).join("") || "<li>Nincs ilyen bejegyzés a pillanatképben.</li>";
+    const time = new Date(data.generated_utc).toLocaleTimeString("hu-HU");
+    set("diagnostic-status", `Futás: #${data.run_id} · Ellenőrizve: ${time}. ${confirmed.length} nyugtázva, ${violations.length} naplóeltérés.`);
+    $("diagnostic-result").hidden = false;
+  } catch (error) {
+    if (diagnosticRequest === controller)
+      set("diagnostic-status", `Nem sikerült ellenőrizni a naplót: ${error.message}`);
+  } finally {
+    if (diagnosticRequest === controller) {
+      diagnosticRequest = null;
+      $("diagnostic-check").removeAttribute("aria-disabled");
+    }
+  }
 }
 
 function sensorApproach(car) {

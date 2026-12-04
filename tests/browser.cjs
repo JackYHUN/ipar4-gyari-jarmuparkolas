@@ -66,6 +66,11 @@ async function main() {
     }
     await page.setViewportSize({width:390,height:720});
     await page.emulateMedia({reducedMotion:"reduce"});
+    const scenarios = page.getByRole("link", {name:"Próbák", exact:true});
+    await scenarios.focus();
+    await scenarios.press("Enter");
+    await page.waitForFunction(() => location.hash === "#scenarios" &&
+      document.querySelector("#scenarios").getBoundingClientRect().top >= document.querySelector(".topbar").getBoundingClientRect().bottom);
     const mobileCar = page.locator("#yard [data-car='CAR02']");
     await mobileCar.focus();
     await mobileCar.press("Enter");
@@ -77,6 +82,13 @@ async function main() {
       return inspector.top >= header.bottom;
     });
     await page.setViewportSize({width:1280,height:720});
+    const diagnostic = page.locator("#diagnostic-check");
+    await diagnostic.focus();
+    await diagnostic.press("Enter");
+    await page.waitForFunction(() => !document.querySelector("#diagnostic-result").hidden);
+    assert.match(await page.locator("#diagnostic-cars").textContent(), /Még nincs/);
+    assert.equal(await page.locator("#diagnostic-confirmed").textContent(), "0");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "diagnostic-check");
     const ax = await page.context().newCDPSession(page);
     const { nodes } = await ax.send("Accessibility.getFullAXTree");
     assert.ok(nodes.some(n => !n.ignored && n.role?.value === "button" && n.name?.value?.startsWith("CAR01 –")));
@@ -94,7 +106,15 @@ async function main() {
     assert.match(await page.locator("#map-status").textContent(), /80 névleges/);
     assert.match(await page.locator("#heartbeat-limit").textContent(), /0,75 s/);
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("befejezve"), null, {timeout:45000});
+    await diagnostic.click();
+    await page.waitForFunction(() => document.querySelector("#diagnostic-confirmed").textContent === "2"
+      && !document.querySelector("#diagnostic-result").hidden);
+    assert.equal(await page.locator("#diagnostic-violations").textContent(), "0");
     const oldRun = await page.locator("#run-id").textContent();
+    assert.match(await page.locator("#diagnostic-status").textContent(), new RegExp(oldRun));
+    const receipt = await (await page.request.get(address + "api/export?kind=diagnostics")).json();
+    assert.equal(receipt.run_id, oldRun.slice(1));
+    assert.deepEqual(receipt.confirmed.map(row => row.car_id).sort(), ["CAR01","CAR02"]);
     const messageButton = page.locator("#messages button").first();
     await messageButton.focus();
     await messageButton.press("Enter");
@@ -105,6 +125,8 @@ async function main() {
     await page.waitForFunction(run => document.querySelector("#run-id").textContent !== run, oldRun);
     assert.equal(await page.evaluate(() => document.activeElement.id), "message-filter");
     assert.equal(await page.locator("#payload-details").getAttribute("open"), null);
+    assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
+    assert.match(await page.locator("#diagnostic-status").textContent(), /Új futás indult/);
     await secondPage.close();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Szüneteltetve");
     await page.route("**/api/state", async route => {

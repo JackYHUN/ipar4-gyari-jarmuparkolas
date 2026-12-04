@@ -49,7 +49,7 @@ const elements = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [mat
 const speedButtons = [...html.matchAll(/data-speed="([^"]+)"/g)].map(match => new Element("", {speed: match[1]}));
 const actionButtons = [...html.matchAll(/data-action="([^"]+)"/g)].map(match => new Element("", {action: match[1]}));
 const lifecycleSteps = [...html.matchAll(/data-step="([^"]+)"/g)].map(match => new Element("", {step: match[1]}));
-const navLinks = ["main", "evidence"].map(id => {
+const navLinks = ["main", "scenarios", "evidence"].map(id => {
   const link = new Element(); link.setAttribute("href", "#" + id); return link;
 });
 if (elements.has("parking-progress")) elements.get("parking-progress").fill = new Element();
@@ -127,11 +127,17 @@ async function main() {
     document.documentElement.scrollHeight = 5000;
     window.innerHeight = 844; window.scrollY = 4156;
     ui.updateNavigation();
-    assert.equal(navLinks[1].getAttribute("aria-current"), "location");
+    assert.equal(navLinks.at(-1).getAttribute("aria-current"), "location");
     assert.equal(navLinks.filter(link => link.getAttribute("aria-current")).length, 1);
-    window.scrollY = 2500;
+    elements.get("scenarios").rectTop = 60;
+    elements.get("evidence").rectTop = 500;
+    window.scrollY = 1500;
     ui.updateNavigation();
     assert.equal(navLinks[1].getAttribute("aria-current"), "location");
+    elements.get("evidence").rectTop = -1000;
+    window.scrollY = 2500;
+    ui.updateNavigation();
+    assert.equal(navLinks.at(-1).getAttribute("aria-current"), "location");
   });
   await check("dynamic HTML identifiers remain unique and resolve", () => {
     const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
@@ -193,7 +199,8 @@ async function main() {
   });
   await check("complete lifecycle is classified separately from a stopped assigned car", () => {
     assert(ui.lifecycleStep, "Production lifecycle helper missing");
-    for (const state of ["waiting", "requesting"]) assert.equal(ui.lifecycleStep({state}), 0);
+    assert.equal(ui.lifecycleStep({state:"waiting"}), -1);
+    assert.equal(ui.lifecycleStep({state:"requesting"}), 0);
     for (const state of ["driving", "pedestrian_stop", "communication_stop", "sensor_stop"]) assert.equal(ui.lifecycleStep({state, slot_id: "P01"}), 1);
     assert.equal(ui.lifecycleStep({state: "parking_pending", slot_id: "P01", timing:{maneuver_start_s:20}}), 2);
     assert.equal(ui.lifecycleStep({state: "parked", slot_id: "P01"}), 3);

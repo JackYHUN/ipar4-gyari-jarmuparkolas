@@ -5,8 +5,11 @@ import json
 import re
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+
+from tools.parking_evidence import trace
 
 from .protocol import strict_json
 from .runtime import ParkingSetupConflict, RuntimeUnavailable
@@ -16,6 +19,7 @@ HTTP_CONNECTION_LIMIT = 16
 HTTP_IO_TIMEOUT_S = 5
 HTTP_HEADER_TIMEOUT_S = 5
 HTTP_BODY_TIMEOUT_S = 3
+DASHBOARD_TRACE_LIMIT_BYTES = 16 * 1024 * 1024
 
 
 class _RequestInput(io.RawIOBase):
@@ -146,6 +150,21 @@ def make_server(app, port):
                             remaining -= len(data)
                             yield data
                 return self.stream(chunks(), "application/x-ndjson; charset=utf-8", f"{run_id}-mqtt.jsonl")
+            if kind == "diagnostics":
+                if size > DASHBOARD_TRACE_LIMIT_BYTES:
+                    return self.send(413, json.dumps({"error": (
+                        "A napló nagyobb 16 MiB-nál. Exportáld MQTT JSONL-ként, "
+                        "és futtasd a parancssori ellenőrzőt."
+                    )}, ensure_ascii=False))
+                try:
+                    result = trace(app.export_records(path, size))
+                except (OSError, ValueError):
+                    return self.send(500, json.dumps(
+                        {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))
+                return self.send(200, json.dumps({
+                    "run_id": run_id, "generated_utc": datetime.now(timezone.utc).isoformat(),
+                    **result,
+                }, ensure_ascii=False, allow_nan=False))
             records = app.export_records(path, size)
             if kind == "events":
                 def rows():
@@ -164,7 +183,7 @@ def make_server(app, port):
                 return self.send(200, json.dumps(app.state(), ensure_ascii=False, allow_nan=False))
             if url.path == "/api/export":
                 kind = parse_qs(url.query).get("kind", ["messages"])[0]
-                if kind not in ("messages", "telemetry", "events"):
+                if kind not in ("messages", "telemetry", "events", "diagnostics"):
                     return self.send(400, '{"error":"Ismeretlen export"}')
                 return self.export(kind)
             files = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
