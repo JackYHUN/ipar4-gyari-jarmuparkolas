@@ -1,4 +1,4 @@
-param([switch]$Paused)
+﻿param([switch]$Paused)
 $ErrorActionPreference = 'Stop'
 $miniPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $miniPython)) {
