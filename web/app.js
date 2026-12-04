@@ -234,6 +234,7 @@ function control(action, data = {}) {
 }
 function showError(message) { $("error").hidden = false; $("error").textContent = message; }
 $("diagnostic-check").addEventListener("click", checkDiagnostics);
+$("diagnostic-download").addEventListener("click", downloadDiagnostics);
 $("play").addEventListener("click", () => control(state?.paused ? "resume" : "pause"));
 $("reset").addEventListener("click", () => control("reset"));
 $("spawn-parked").addEventListener("click", spawnParked);
@@ -382,12 +383,28 @@ const diagnosticLabels = new Map([
   ["transition_not_enabled", "Nem várt eseménysorrend"],
   ["duplicate_autonomous_slot", "Két jármű azonos foglalása"],
 ]);
-let diagnosticRun = null, diagnosticRequest = null;
+let diagnosticRun = null, diagnosticRequest = null, diagnosticSnapshot = null;
+
+function downloadDiagnostics() {
+  const snapshot = diagnosticSnapshot;
+  if (!snapshot || snapshot.run_id !== diagnosticRun) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2) + "\n"],
+    {type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = snapshot.run_id + "-diagnosztika.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Give Safari time to begin consuming the object URL.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
 
 function clearDiagnostics(runId) {
   if (diagnosticRun === runId) return;
   const previous = diagnosticRun;
   diagnosticRun = runId;
+  diagnosticSnapshot = null;
   diagnosticRequest?.abort();
   diagnosticRequest = null;
   $("diagnostic-check").removeAttribute("aria-disabled");
@@ -400,12 +417,18 @@ async function checkDiagnostics() {
   const expectedRun = diagnosticRun;
   const controller = new AbortController();
   diagnosticRequest = controller;
+  diagnosticSnapshot = null;
   $("diagnostic-check").setAttribute("aria-disabled", "true");
   $("diagnostic-result").hidden = true;
   set("diagnostic-status", "A futásnapló ellenőrzése…");
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 6000);
   try {
     const response = await fetch("/api/export?kind=diagnostics", {
-      cache:"no-store", signal:AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+      cache:"no-store", signal:controller.signal,
     });
     const data = await response.json();
     if (diagnosticRequest !== controller || diagnosticRun !== expectedRun) return;
@@ -430,12 +453,19 @@ async function checkDiagnostics() {
       `<li><strong>${violation ? "Eltérés" : "Jelzés"}</strong> · ${esc(row.car_id || "Rendszer")} · ${esc(diagnosticLabels.get(row.code) || row.code)}${Number.isFinite(row.sim_time) ? ` (${fmt(row.sim_time)} modell-s)` : ""}</li>`
     ).join("") || "<li>Nincs ilyen bejegyzés a pillanatképben.</li>";
     const time = new Date(data.generated_utc).toLocaleTimeString("hu-HU");
-    set("diagnostic-status", `Futás: #${data.run_id} · Ellenőrizve: ${time}. ${confirmed.length} nyugtázva, ${violations.length} naplóeltérés.`);
+    const summary = final_places.length === 0 && violations.length === 0
+      ? "Még nincs értékelhető parkolási folyamat a naplóban."
+      : confirmed.length + " nyugtázva, " + violations.length + " naplóeltérés.";
+    set("diagnostic-status", "Futás: #" + data.run_id + " · Ellenőrizve: " + time + ". " + summary);
+    diagnosticSnapshot = data;
     $("diagnostic-result").hidden = false;
   } catch (error) {
-    if (diagnosticRequest === controller)
+    if (diagnosticRequest === controller && timedOut)
+      set("diagnostic-status", "A naplóellenőrzés időtúllépés miatt megszakadt. Próbáld újra.");
+    else if (diagnosticRequest === controller)
       set("diagnostic-status", `Nem sikerült ellenőrizni a naplót: ${error.message}`);
   } finally {
+    clearTimeout(timer);
     if (diagnosticRequest === controller) {
       diagnosticRequest = null;
       $("diagnostic-check").removeAttribute("aria-disabled");

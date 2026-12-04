@@ -1,5 +1,6 @@
 """A helyi műszerfal kis HTTP-kiszolgálója, keretrendszer nélkül."""
 import csv
+import hashlib
 import io
 import json
 import re
@@ -20,6 +21,28 @@ HTTP_IO_TIMEOUT_S = 5
 HTTP_HEADER_TIMEOUT_S = 5
 HTTP_BODY_TIMEOUT_S = 3
 DASHBOARD_TRACE_LIMIT_BYTES = 16 * 1024 * 1024
+
+
+def trace_snapshot(path, size):
+    """Fingerprint exactly the complete bounded records passed to the diagnostic."""
+    digest = hashlib.sha256()
+
+    def records():
+        with path.open("rb") as handle:
+            remaining = size
+            while remaining:
+                line = handle.readline(remaining)
+                if not line.endswith(b"\n"):
+                    raise ValueError("Incomplete MQTT log record")
+                remaining -= len(line)
+                digest.update(line)
+                record = strict_json(line.decode("utf-8"))
+                if not isinstance(record, dict):
+                    raise ValueError("Expected an object in MQTT log")
+                yield record
+
+    result = trace(records())
+    return {"source_bytes": size, "source_sha256": digest.hexdigest(), **result}
 
 
 class _RequestInput(io.RawIOBase):
@@ -141,7 +164,11 @@ def make_server(app, port):
                 pass
 
         def export(self, kind):
-            run_id, path, size = app.export_source()
+            try:
+                run_id, path, size = app.export_source()
+            except OSError:
+                return self.send(500, json.dumps(
+                    {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))
             if kind == "messages":
                 def chunks():
                     with path.open("rb") as handle:
@@ -157,7 +184,7 @@ def make_server(app, port):
                         "és futtasd a parancssori ellenőrzőt."
                     )}, ensure_ascii=False))
                 try:
-                    result = trace(app.export_records(path, size))
+                    result = trace_snapshot(path, size)
                 except (OSError, ValueError):
                     return self.send(500, json.dumps(
                         {"error": "A futásnapló nem olvasható."}, ensure_ascii=False))

@@ -1,5 +1,7 @@
 /* Real Chromium, HTTP, and MQTT smoke test. Requires Playwright separately. */
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { readFile } = require("node:fs/promises");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { chromium } = require(process.env.MINI_YARD_PLAYWRIGHT || "playwright");
@@ -46,6 +48,9 @@ async function main() {
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(AbortSignal, "any", {value:undefined});
+    });
     await page.goto(address);
     await page.waitForFunction(() => document.querySelector("#project-subtitle").textContent.includes("2 autó · 4"));
     for (const width of [320, 390, 1280]) {
@@ -83,10 +88,18 @@ async function main() {
     });
     await page.setViewportSize({width:1280,height:720});
     const diagnostic = page.locator("#diagnostic-check");
+    const diagnosticDownload = page.getByRole("button", {name:/Pillanatkép mentése/});
+    assert.equal(await diagnosticDownload.isVisible(), false);
+    const endpoint = "**/api/export?kind=diagnostics";
+    await page.route(endpoint, route => route.fulfill({status:500, json:{error:"A futásnapló nem olvasható."}}), {times:1});
+    await diagnostic.click();
+    await page.waitForFunction(() => document.querySelector("#diagnostic-status").textContent.includes("nem olvasható"));
+    assert.equal(await diagnosticDownload.isVisible(), false);
     await diagnostic.focus();
     await diagnostic.press("Enter");
     await page.waitForFunction(() => !document.querySelector("#diagnostic-result").hidden);
     assert.match(await page.locator("#diagnostic-cars").textContent(), /Még nincs/);
+    assert.match(await page.locator("#diagnostic-status").textContent(), /nincs értékelhető/);
     assert.equal(await page.locator("#diagnostic-confirmed").textContent(), "0");
     assert.equal(await page.evaluate(() => document.activeElement.id), "diagnostic-check");
     const ax = await page.context().newCDPSession(page);
@@ -106,13 +119,27 @@ async function main() {
     assert.match(await page.locator("#map-status").textContent(), /80 névleges/);
     assert.match(await page.locator("#heartbeat-limit").textContent(), /0,75 s/);
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("befejezve"), null, {timeout:45000});
+    const capture = page.waitForResponse(response => response.url().endsWith("kind=diagnostics") && response.ok());
     await diagnostic.click();
     await page.waitForFunction(() => document.querySelector("#diagnostic-confirmed").textContent === "2"
       && !document.querySelector("#diagnostic-result").hidden);
     assert.equal(await page.locator("#diagnostic-violations").textContent(), "0");
     const oldRun = await page.locator("#run-id").textContent();
     assert.match(await page.locator("#diagnostic-status").textContent(), new RegExp(oldRun));
-    const receipt = await (await page.request.get(address + "api/export?kind=diagnostics")).json();
+    const receipt = await (await capture).json();
+    await page.setViewportSize({width:320,height:720});
+    const bounds = await diagnosticDownload.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.height >= 44);
+    const downloadEvent = page.waitForEvent("download");
+    await diagnosticDownload.focus();
+    await diagnosticDownload.press("Enter");
+    const saved = await downloadEvent;
+    assert.equal(saved.suggestedFilename(), oldRun.slice(1) + "-diagnosztika.json");
+    assert.deepEqual(JSON.parse(await readFile(await saved.path(), "utf8")), receipt);
+    const raw = await (await page.request.get(address + "api/export?kind=messages")).body();
+    assert.ok(receipt.source_bytes > 0 && raw.length >= receipt.source_bytes);
+    assert.equal(createHash("sha256").update(raw.subarray(0, receipt.source_bytes)).digest("hex"), receipt.source_sha256);
+    await page.setViewportSize({width:1280,height:720});
     assert.equal(receipt.run_id, oldRun.slice(1));
     assert.deepEqual(receipt.confirmed.map(row => row.car_id).sort(), ["CAR01","CAR02"]);
     const messageButton = page.locator("#messages button").first();
@@ -126,6 +153,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), "message-filter");
     assert.equal(await page.locator("#payload-details").getAttribute("open"), null);
     assert.equal(await page.locator("#diagnostic-result").isVisible(), false);
+    assert.equal(await diagnosticDownload.isVisible(), false);
     assert.match(await page.locator("#diagnostic-status").textContent(), /Új futás indult/);
     await secondPage.close();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Szüneteltetve");

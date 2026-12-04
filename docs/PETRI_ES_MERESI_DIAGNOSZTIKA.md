@@ -36,3 +36,5 @@ Tananyag: [Ipar 4.0, diszkrét események/Petri-hálók és ipari hálózatok](h
 ## Futásdiagnosztika a műszerfalon
 
 A felső **Próbák** link közvetlenül a beavatkozási kapcsolókhoz ugrik. Az **MQTT és napló → Futásdiagnosztika → Napló ellenőrzése** gomb a jelenlegi futás rögzített naplórészletét ellenőrzi, és ugyanazt a Petri-ellenőrzőt futtatja, mint a CLI. Az eredmény járművenként mutatja a nyugtázott vagy folyamatban lévő parkolást, külön listázza a jelzéseket és a naplóeltéréseket, és új futáskor törlődik. A panel kérésre frissül. Az aktív futás naplója később bővülhet. 16 MiB felett használd az MQTT JSONL-exportot és a parancssori ellenőrzőt.
+
+A **Pillanatkép mentése** gomb a már megjelenített ellenőrzést menti, nem indít új lekérdezést. A jelentésben benne van a futásazonosító, az ellenőrzés UTC-időpontja, az elemzett naplóprefix mérete (source_bytes) és SHA-256 lenyomata (source_sha256). Ha az MQTT JSONL-export később készült, a jelentés az export első source_bytes bájtjával vethető össze. Az üres, még nem értékelhető futást a felület külön jelzi; sérült vagy félbeszakadt naplórészletre nem ad sikeres eredményt.
