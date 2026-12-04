@@ -1,0 +1,13 @@
+digraph parking {
+  rankdir=LR;
+  node [shape=circle];
+  idle; dispatched; reserved; reported; confirmed;
+  node [shape=box];
+  t_dispatch [label="dispatched"];
+  t_grant [label="parking_granted"];
+  t_report [label="parking_report"];
+  t_retry [label="parking_report (retry)"];
+  t_parked [label="parked"];
+  idle -> t_dispatch -> dispatched -> t_grant -> reserved -> t_report -> reported -> t_parked -> confirmed;
+  reported -> t_retry -> reported;
+}

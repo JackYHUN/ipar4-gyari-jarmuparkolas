@@ -1,0 +1,199 @@
+"""Offline conformance and latency analyses for Mini Yard JSONL exports."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+import math
+from pathlib import Path
+import statistics
+
+# One token per (run, autonomous vehicle). An arc consumes its source token
+# and produces one token in its target place. Manual occupancy is out of scope.
+TRANSITIONS = {
+    "dispatched": ("idle", "dispatched"),
+    "parking_granted": ("dispatched", "reserved"),
+    "parking_report": ("reserved", "reported"),
+    "parked": ("reported", "confirmed"),
+}
+OBSERVATIONS = {
+    "parking_reconciling": "confirmation_reconciliation",
+    "parking_error": "parking_error_state",
+    "sensor_stop": "sensor_fault_state",
+    "communication_stop": "communication_stop_state",
+}
+
+
+def parse_lines(lines, name):
+    for number, line in enumerate(lines, 1):
+        try:
+            value = json.loads(line)
+        except ValueError as exc:
+            raise ValueError(f"{name}:{number}: invalid JSON") from exc
+        if not isinstance(value, dict):
+            raise ValueError(f"{name}:{number}: expected a JSON object")
+        yield value
+
+
+def trace(records):
+    places, identities, seats = {}, {}, {}
+    observations, violations, commits = [], [], []
+    seen, seen_observations = {}, set()
+    fired = Counter()
+    duplicates = 0
+
+    def note(target, code, payload):
+        target.append({"code": code, **{k: payload.get(k) for k in (
+            "run_id", "car_id", "message_id", "sim_time",
+        )}})
+
+    for record in records:
+        if record.get("relative_topic") != "events":
+            continue
+        p = record.get("payload")
+        if not isinstance(p, dict):
+            raise ValueError("events record missing object payload")
+        event = p.get("type")
+        state = p.get("state")
+        signal = ("late_pedestrian" if event == "late_pedestrian" else
+                  OBSERVATIONS.get(state) if event == "state_changed" and isinstance(state, str) else None)
+        if not isinstance(event, str) or (event not in TRANSITIONS and not signal):
+            continue
+        run, car, msg = (p.get(k) for k in ("run_id", "car_id", "message_id"))
+        if not all(isinstance(s, str) and s for s in (run, car, msg)):
+            note(violations, "missing_event_identity", p)
+            continue
+        key = (run, car)
+        identity = tuple(p.get(k) for k in ("request_id", "slot_id", "reservation_id"))
+        signature = (car, event, state, identity, p.get("sim_time"))
+        message_key = (run, msg)
+        if message_key in seen:
+            if signature == seen[message_key]:
+                duplicates += 1
+            else:
+                note(violations, "conflicting_message_id", p)
+            continue
+        seen[message_key] = signature
+        if signal:
+            if (key, signal) not in seen_observations:
+                note(observations, signal, p)
+                seen_observations.add((key, signal))
+            continue
+        source, target = TRANSITIONS[event]
+        current = places.get(key, "idle")
+        if event != "dispatched":
+            if not all(isinstance(s, str) and s for s in identity):
+                note(violations, "missing_reservation_identity", p)
+                continue
+            if key in identities and identities[key] != identity:
+                note(violations, "reservation_identity_changed", p)
+                continue
+        if event == "parking_report" and current == "reported":
+            fired["report_retry"] += 1
+            continue
+        if current != source:
+            note(violations, "transition_not_enabled", p)
+            continue
+        if event == "parking_granted":
+            seat = (run, identity[1])
+            if seat in seats and seats[seat] != key:
+                note(violations, "duplicate_autonomous_slot", p)
+                continue
+            seats[seat] = key
+            identities[key] = identity
+        places[key] = target
+        fired[event] += 1
+        if event == "parked":
+            commits.append({"run_id": run, "car_id": car, "slot_id": identity[1]})
+    final = [{"run_id": run, "car_id": car, "place": place}
+             for (run, car), place in sorted(places.items())]
+    return {"fired": dict(fired), "duplicate_deliveries": duplicates, "final_places": final,
+            "confirmed": commits, "incomplete": sum(row["place"] != "confirmed" for row in final),
+            "observations": observations, "violations": violations}
+
+
+def percentile(values, proportion):
+    """Linear interpolation between adjacent sorted values (Hyndman–Fan type 7)."""
+    ordered = sorted(values)
+    rank = (len(ordered) - 1) * proportion
+    lower = math.floor(rank)
+    return ordered[lower] + (ordered[math.ceil(rank)] - ordered[lower]) * (rank - lower)
+
+
+def latency(records):
+    """Descriptive spread across operations; no independent-sample inference."""
+    groups = defaultdict(list)
+    runs = defaultdict(set)
+    pair_values = defaultdict(lambda: defaultdict(list))
+    operations = set()
+    warmups = 0
+    for row in records:
+        if row.get("warmup") is True:
+            warmups += 1
+            continue
+        condition = row.get("condition")
+        pair, run, request = (row.get(k) for k in ("pair", "run_id", "request_id"))
+        value = row.get("observed_consistency_ms")
+        if (row.get("warmup") is not False or condition not in ("paused", "running_4x")
+                or type(pair) is not int or pair < 1
+                or not all(isinstance(s, str) and s for s in (run, request))
+                or type(value) not in (int, float) or not math.isfinite(value) or value < 0):
+            raise ValueError("invalid measured-operation record")
+        if (run, request) in operations:
+            raise ValueError("duplicate measured operation")
+        operations.add((run, request))
+        groups[condition].append(float(value))
+        runs[(pair, condition)].add(run)
+        pair_values[pair][condition].append(float(value))
+    if (not pair_values or any(set(pair) != {"paused", "running_4x"}
+                               for pair in pair_values.values())
+            or any(len(run_ids) != 1 for run_ids in runs.values())
+            or len(set().union(*runs.values())) != len(runs)):
+        raise ValueError("expected two distinct fresh runs for every pair")
+    differences = [statistics.median(pair["running_4x"]) - statistics.median(pair["paused"])
+                   for pair in pair_values.values()]
+    spread = {}
+    for condition, values in sorted(groups.items()):
+        p50, p95 = (percentile(values, p) for p in (0.50, 0.95))
+        spread[condition] = {"n": len(values), "p50_ms": p50, "p95_ms": p95,
+                             "p95_minus_p50_ms": p95 - p50}
+    return {"warmups_excluded": warmups, "pair_count": len(differences),
+            "mean_paired_median_difference_ms": statistics.mean(differences),
+            "positive_pairs": sum(value > 0 for value in differences),
+            "zero_pairs": sum(value == 0 for value in differences),
+            "negative_pairs": sum(value < 0 for value in differences),
+            "descriptive_operations": spread}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("analysis", choices=("trace", "latency"))
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--require-complete", action="store_true",
+                        help="fail a trace with no autonomous parking or an unfinished token")
+    parser.add_argument("--output", type=Path, help="write a new UTF-8 JSON file (never overwrite)")
+    args = parser.parse_args()
+    if args.require_complete and args.analysis != "trace":
+        parser.error("--require-complete only applies to trace")
+    try:
+        # Parse and fingerprint the same byte sequence, even if a producer rewrites the export.
+        data = args.source.read_bytes()
+        result = (trace if args.analysis == "trace" else latency)(
+            parse_lines(data.decode("utf-8-sig").splitlines(), args.source.name))
+        result = {"analysis": args.analysis, "source_file": args.source.name,
+                  "source_sha256": hashlib.sha256(data).hexdigest(), **result}
+        output = json.dumps(result, indent=2, allow_nan=False) + "\n"
+        if args.output:
+            with args.output.open("x", encoding="utf-8", newline="\n") as handle:
+                handle.write(output)
+        else:
+            print(output, end="")
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"{exc}\n")
+    return int(args.analysis == "trace" and (bool(result["violations"]) or
+               (args.require_complete and (not result["confirmed"] or result["incomplete"]))))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -131,3 +131,8 @@ A [GitHub Actions aktuális futásai](https://github.com/JackYHUN/ipar4-gyari-ja
 A [dc92781 forrásverzió](https://github.com/JackYHUN/ipar4-gyari-jarmuparkolas/commit/dc92781dd85050128fa122c267ab2c4c29c6fcf6) helyi ellenőrzésében 48 Python-teszt sikerült. A hozzá tartozó [GitHub Actions futás](https://github.com/JackYHUN/ipar4-gyari-jarmuparkolas/actions/runs/45906671291) sikeres. A mérési verifikátor a teljes forráslenyomat-jegyzéket, a nyers kérés/nyugta rekordokat és a két megfigyelt végponti állapotot is ellenőrzi. Az eredeti három kampány 1128 művelete (a bemelegítéssel együtt) megfelelt. A hiányos forrásjegyzéket és a hiányzó koordinátormintákat újraszámolt fájllenyomatok mellett is elutasította. Ez nem kriptográfiai eredetigazolás; a forrás, a napló és az újraszámított eredmények egyezését ellenőrzi.
 
 A mérési adatok és a kézirat a helyi beadási csomagban találhatók; a nyilvános repository a programot és a műszaki dokumentációt tartalmazza. A jelen kiadás dokumentációs pontosítása nem módosítja a futtatható demonstrátort vagy a mérőprogramot.
+
+
+## Offline műszaki diagnosztika
+
+A [Petri-hálós folyamatellenőrzés és válaszidő-diagnosztika](docs/PETRI_ES_MERESI_DIAGNOSZTIKA.md) a meglévő MQTT- és kampányexportokat vizsgálja. A demonstrátor élő működését nem változtatja meg.
