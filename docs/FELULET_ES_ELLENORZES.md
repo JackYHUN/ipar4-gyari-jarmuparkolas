@@ -43,3 +43,9 @@ A `docs/vendor/console` könyvtár tartalmazza az Inter 4.1 betűt, a Tabler Ico
 A felület világos hátteret, grafitszínű fejlécet és egyszínű kék fő műveletet használ. A térképen a zöld jelölés szabad, a borostyán lefoglalt, a grafit elfoglalt parkolóhelyet jelöl; a kék az útvonal és a kiválasztott jármű színe. A feliratok és állapotok a színtől függetlenül olvashatóak. A térkép és a járművek nem használnak színátmenetet. A fázisok, az MQTT-adatút és a vezérlés működése nem változott.
 
 Tervezési hivatkozás: [Uber Base: Design language](https://base.uber.com/6d2425e9f/v/0/p/76be65-design-language), [Uber Base: Maps](https://base.uber.com/6d2425e9f/v/0/p/65f6bf-maps). A projekt saját arculatot és rajzot használ, nem vette át a márkajeleket.
+
+## Térkép és fejléc: útvonalterv
+
+A világos fejléc három szöveges hivatkozást ad: Térkép, Próbák és Napló. A felület külön sáv helyett a térkép címe mellett mutatja a fogadott állapotot. Az útburkolat világos, az aktív útvonal sötétzöld, folytonos; a célhelyet négyzet jelzi. A szabad, lefoglalt és foglalt hely jelmagyarázata külön állapotokat jelöl.
+
+Az útvonal a kiválasztott autó fogadott, teljes útiterve, nem a megtett út vagy az aktuális pozícióból újraszámolt nyomvonal. Célhely nélkül és a beparkolás nyugtázása után nem jelenik meg. A vonal a modell eredeti koordinátáit használja, beleértve a parkolási ívet; a grafika nem változtat a mozgáson. A böngészős próba a célhely középpontját, a jármű kiválasztása utáni frissítést és a nyugtázás utáni eltűnést is ellenőrzi.

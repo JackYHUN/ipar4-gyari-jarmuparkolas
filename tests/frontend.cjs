@@ -286,7 +286,7 @@ async function main() {
   await check("main UI contains neither the defense section, footer nor comparison links", () => {
     assert(!/<footer\b|id="learn"|href="#learn"|FELKÉSZÜLÉS A VÉDÉSRE/.test(html));
     assert(!/8765|href="\/compare"|Nagy változat|Változatok összehasonlítása/.test(html));
-    assert(html.includes('class="map-footer"'), "Map sample receipt must remain visible");
+    assert(html.includes('id="map-status" class="map-status"'), "Map sample receipt must remain visible");
     assert(html.includes('id="parked-status" class="parked-status" role="status" aria-live="polite"'));
   });
   await check("parked selection uses confirmed free slots and preserves user selection on unchanged polls", () => {

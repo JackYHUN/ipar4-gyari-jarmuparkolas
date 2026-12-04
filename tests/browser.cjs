@@ -121,12 +121,34 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("#parked-status").textContent.includes("elhelyezve"));
     await page.locator("#remove-parked").click();
     await page.waitForFunction(() => document.querySelector("#parked-status").textContent.includes("eltávolítva"));
+    await page.locator("#car-select").selectOption("CAR01");
+    assert.equal(await page.locator(".route-path").count(), 0, "No route before assignment");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("Fut a"));
     assert.match(await page.locator("#map-status").textContent(), /80 névleges/);
     assert.match(await page.locator("#heartbeat-limit").textContent(), /0,75 s/);
+    const assigned = page.locator('#yard [data-route-car="CAR01"]');
+    await assigned.waitFor({state:"attached"});
+    const selectedSlot = await assigned.getAttribute("data-route-slot");
+    assert.match(selectedSlot, /^P0[1-4]$/);
+    assert.match(await page.locator("#map-route-label").textContent(), new RegExp("CAR01 → " + selectedSlot));
+    assert.ok(await assigned.evaluate(group => {
+      const line = group.querySelector(".route-path"), goal = group.querySelector(".route-goal");
+      const last = line.points.getItem(line.points.numberOfItems - 1);
+      const bay = document.querySelector(`#yard [data-slot="${group.dataset.routeSlot}"] [data-parking-footprint]`);
+      return getComputedStyle(line).strokeDasharray === "none"
+        && last.x === Number(goal.getAttribute("x")) + 6 && last.y === Number(goal.getAttribute("y")) + 6
+        && last.x === Number(bay.getAttribute("x")) + Number(bay.getAttribute("width"))/2
+        && last.y === Number(bay.getAttribute("y")) + Number(bay.getAttribute("height"))/2;
+    }), "The solid plan and destination square must end at the assigned bay center");
+    await page.locator("#car-select").selectOption("CAR02");
+    assert.equal(await assigned.count(), 0, "Selection must not leak the previous car’s plan");
+    await page.locator("#car-select").selectOption("CAR01");
+
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("befejezve"), null, {timeout:45000});
+    assert.equal(await assigned.count(), 0, "Do not draw a finished route as active");
+    assert.equal(await page.locator(".route-key").isVisible(), false);
     const capture = page.waitForResponse(response => response.url().endsWith("kind=diagnostics") && response.ok());
     await diagnostic.click();
     await page.waitForFunction(() => document.querySelector("#diagnostic-confirmed").textContent === "2"
