@@ -1,10 +1,10 @@
 """A helyi JSON-adatút beolvasási szabályai."""
 import json
-import re
 
-from .model import _number
+from .model import MAX_CARS, _number
 
 
+AUTONOMOUS_CAR_IDS = frozenset(f"CAR{i:02d}" for i in range(1, MAX_CARS + 1))
 VEHICLE_STATES = frozenset({
     "waiting", "requesting", "driving", "pedestrian_braking", "pedestrian_stop",
     "communication_stop", "sensor_stop", "aligning", "maneuvering", "parking_check",
@@ -62,10 +62,10 @@ def valid_message(topic, p, run_id):
     if topic.startswith("commands/"):
         return strings("kind", "car_id", "request_id") and (
             topic == "commands/parking_setup" and strings("slot_id", "message")
-            or topic == f"commands/{p['car_id']}" and re.fullmatch(r"CAR0[1-6]", p["car_id"]) is not None)
+            or topic == f"commands/{p['car_id']}" and p["car_id"] in AUTONOMOUS_CAR_IDS)
     if topic.startswith("telemetry/"):
         return (strings("car_id", "state", "reason") and topic == f"telemetry/{p['car_id']}"
-                and re.fullmatch(r"CAR0[1-6]", p["car_id"]) is not None and p["state"] in VEHICLE_STATES
+                and p["car_id"] in AUTONOMOUS_CAR_IDS and p["state"] in VEHICLE_STATES
                 and all(_number(p.get(k)) for k in ("x", "y", "speed", "distance_m", "heading"))
                 and isinstance(p.get("sensor"), dict) and isinstance(p.get("stop_time_s"), dict))
     if topic == "world":

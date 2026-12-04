@@ -6,8 +6,22 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from mini_yard.protocol import strict_json
+from mini_yard.protocol import strict_json, valid_message
 from mini_yard.server import HTTP_BODY_TIMEOUT_S, _LocalHTTPServer, make_server, telemetry_csv
+
+
+class VehicleProtocolTests(unittest.TestCase):
+    def test_commands_and_telemetry_follow_the_same_fleet_limit(self):
+        for car, expected in (("CAR01", True), ("CAR07", True), ("CAR10", True),
+                              ("CAR00", False), ("CAR11", False), ("CAR1", False)):
+            with self.subTest(car=car):
+                common = {"run_id":"run", "seq":1, "sim_time":2.0, "car_id":car}
+                command = {**common, "kind":"parking_wait", "request_id":"r"}
+                telemetry = {**common, "state":"waiting", "reason":"waiting", "x":0,
+                             "y":0, "speed":0, "distance_m":0, "heading":0,
+                             "sensor":{}, "stop_time_s":{}}
+                self.assertEqual(valid_message(f"commands/{car}", command, "run"), expected)
+                self.assertEqual(valid_message(f"telemetry/{car}", telemetry, "run"), expected)
 
 
 class ExportTests(unittest.TestCase):

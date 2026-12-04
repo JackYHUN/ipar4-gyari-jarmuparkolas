@@ -957,6 +957,11 @@ class RealMqttHttpIntegration(unittest.TestCase):
             self.assertEqual(diagnostics["run_id"], state["run_id"])
             self.assertEqual(diagnostics["coverage"]["planned"], count)
             self.assertEqual(diagnostics["coverage"]["unobserved"], count)
+            if count == 10:
+                self.control("resume", run_id=state["run_id"])
+                self.wait_for(lambda s: any(row.get("relative_topic") == "telemetry/CAR10"
+                                            for row in s.get("messages", [])),
+                              "a tizedik autó valódi MQTT-telemetriája", timeout=6)
         # Keep the default fleet for the other integration cases. The broker-loss
         # case is last because it intentionally stops this suite's shared broker.
         before = self.state()["run_id"]
