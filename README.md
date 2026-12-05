@@ -8,7 +8,7 @@ A demonstrátor a helyfoglalás nyomon követésére, a megállási okok visszak
 
 ## Élő Futáselemző (05)
 
-Az éles felület a valódi helyi MQTT-közvetítőn át fogadott állapotot és a HTTP-vezérlést használja. A sötét 05-ös nézetben az udvar mellett látszik a választott jármű és a forgalmi próba. A térképen a szürkéskék vonal a tervezett út, a mentaszínű nyom pedig a felületen megfigyelt pozíciók részleges nyoma, nem visszamenőleg kirajzolt terv. A futás idővonala az utolsó 80 fogadott eseményt mutatja; a teljes napló letölthető.
+Az éles felület a valódi helyi MQTT-közvetítőn át fogadott állapotot és a HTTP-vezérlést használja. A sötét 05-ös nézetben az udvar mellett látszik a választott jármű és a forgalmi próba. A térképen a szürkéskék vonal a tervezett út, a mentaszínű nyom pedig a felületen megfigyelt pozíciók részleges nyoma, nem visszamenőleg kirajzolt terv. A futás idővonala az utolsó 80 fogadott eseményt mutatja; a teljes napló letölthető. A gyártócsarnok indulási sora és a kijárat egy egységben látszik: a várakozásból a kijárati pontra történő átadás diszkrét, a ténylegesen mért út onnan indul.
 
 A felületváltás nem módosítja a járműmodellt, az MQTT-üzeneteket, a naplóformátumot vagy a mérési módszert. A korábbi mérési kampányok és mintafelvételek a rögzítéskori kiadást dokumentálják. A Noto Sans felületbetű licencét a [betűlicenc](docs/vendor/NotoSans-OFL.txt) tartalmazza.
 

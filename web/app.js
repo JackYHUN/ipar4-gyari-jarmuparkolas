@@ -704,7 +704,7 @@ function renderMap(world, centralSlots) {
           <path d="M ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side}" fill="none" stroke="${car.sensor.pedestrian ? "#b5eddd" : "#91b3cd"}" stroke-width="1" stroke-dasharray="3 3"/>
         </g>` : "";
     const waiting = car.state === "waiting";
-    const labelY = y + (waiting ? -20 : 30);
+    const labelY = y + (waiting ? -19 : 30);
     const hitY = y + (waiting ? -34 : -13);
     return `${cone}<g class="car-hit" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
       <title>${esc(car.id)} · ${esc(labels[car.state] || car.state)}</title>
@@ -727,33 +727,29 @@ function renderMap(world, centralSlots) {
     </g>`;
   }).join("");
   const road = "M 77 280 H 560 V 140 H 112";
-  // Decorative walls and lanes are aligned to the model's real (8,28) exit and (8…60,35) queue.
+  // Waiting car coordinates stay unchanged. The hall now encloses the same y=35 m
+  // queue and opens onto the actual model handoff point at (8,28).
   const facility = `<g class="live05-hall" aria-hidden="true">
-      <path d="M30 184H156V243H101L94 258V265H66V258L59 243H30Z" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
-      <rect x="37" y="191" width="112" height="13" rx="1" fill="#3e586d" stroke="#567187" stroke-width=".7"/>
-      <path d="M63 191v13m29-13v13m29-13v13M38 228h110" stroke="#8ba3b5" opacity=".42" fill="none"/>
-      <text class="map-landmark" x="93" y="220" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
-      <path d="M67 264v16h26v-16" fill="#415565" stroke="#839bad" stroke-width=".95"/>
-      <path d="M69 265h5m12 0h5" stroke="#a8bdce" stroke-width="1.1"/>
-      <text class="map-landmark-secondary" x="100" y="258" fill="#b5eddd">Kijárat</text>
+      <path d="M65 324V298Q65 287 75 280H85Q95 287 95 298V324Z" fill="#415565" stroke="#829bad" stroke-width="1"/>
+      <path d="M69 317V296M91 317V296" stroke="#94aabb" stroke-width=".8" opacity=".8"/>
+      <path d="M80 313V292l-4 4m4-4 4 4" fill="none" stroke="#b5dacf" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="34" y="318" width="596" height="62" rx="14" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
+      <rect data-yard-queue x="47" y="333" width="578" height="34" rx="17" fill="#263848" stroke="#61798c" stroke-width="1"/>
+      <path d="M65 318h30m-30 3v6m30-6v6" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
+      <circle data-yard-gate cx="80" cy="280" r="3" fill="#b5eddd"/>
+      <text class="map-landmark-secondary" x="115" y="304" fill="#b5eddd">Kijárat</text>
+      <text class="map-landmark-secondary" x="325" y="377" text-anchor="middle" fill="#d9e7ef">Gyártócsarnok · Indulási sor</text>
     </g>`;
-  const walk = `M 156 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
+  const walk = `M 176 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
-    <desc id="yard-desc">A parkolók felül, a gyártósori kijárat bal alul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
-    <rect class="live05-field" width="640" height="380" fill="#1a222d"/>
-    <rect x="14" y="14" width="612" height="354" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
+    <desc id="yard-desc">A parkolók felül, a gyártócsarnok indulási sora alul. A járművet a modell a csarnok kijáratához adja át, a mért mozgás onnan indul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
+    <rect class="live05-field" width="640" height="396" fill="#1a222d"/>
+    <rect x="14" y="14" width="616" height="372" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
     <rect x="106" y="29" width="422" height="77" rx="3" fill="#253647" stroke="#354b61"/>
     <text class="map-landmark-secondary" x="108" y="25" fill="#cbdae7">Parkolósor</text>
     <path d="M175 178H519V238H175Z" fill="#253647" stroke="#354b61" stroke-width="1"/>
     <path d="${road}" fill="none" stroke="#5a7083" stroke-width="59" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${road}" fill="none" stroke="#354657" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M 37 325 H 603 Q 610 325 610 332 V 356 H 45 Q 37 356 37 348 Z" fill="#263848" stroke="#546c80" stroke-width="1"/>
-    <text class="map-landmark-secondary" x="43" y="318" fill="#c4d2df">Indulási sor</text>
-    <g aria-hidden="true">
-      <path d="M80 325 V304 Q80 297 87 297 H95" fill="none" stroke="#88acb4" stroke-width="1" stroke-dasharray="2 3"/>
-      <path d="m88 297 4-3v6Z" fill="#88acb4" opacity=".8"/>
-      <text class="map-landmark-secondary" x="99" y="301" fill="#b9d1da">Átadás a kijárathoz</text>
-    </g>
     ${facility}
     <path d="${walk}" stroke="#829496" stroke-width="9" stroke-linejoin="round" fill="none"/>
     <path d="${walk}" stroke="#3b4d56" stroke-width="7" stroke-linejoin="round" fill="none"/>

@@ -139,6 +139,12 @@ async function main() {
     await page.waitForFunction(() => document.querySelector("#parked-status").textContent.includes("eltávolítva"));
     await page.locator("#car-select").selectOption("CAR01");
     assert.equal(await page.locator(".route-path").count(), 0, "No route before assignment");
+    assert.ok(await page.evaluate(() => {
+      const row = document.querySelector("[data-yard-queue]");
+      const gate = document.querySelector("[data-yard-gate]");
+      return row && +row.getAttribute("rx") === +row.getAttribute("height")/2
+        && gate && +gate.getAttribute("cx") === 80 && +gate.getAttribute("cy") === 280;
+    }), "The rounded staging row and factory gate must use the live model alignment");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("Fut a"));
@@ -152,8 +158,10 @@ async function main() {
     assert.ok(await assigned.evaluate(group => {
       const line = group.querySelector(".route-path"), goal = group.querySelector(".route-goal");
       const last = line.points.getItem(line.points.numberOfItems - 1);
+      const first = line.points.getItem(0), gate = document.querySelector("[data-yard-gate]");
       const bay = document.querySelector(`#yard [data-slot="${group.dataset.routeSlot}"] [data-parking-footprint]`);
       return getComputedStyle(line).strokeDasharray !== "none"
+        && first.x === +gate.getAttribute("cx") && first.y === +gate.getAttribute("cy")
         && last.x === Number(goal.getAttribute("cx")) && last.y === Number(goal.getAttribute("cy"))
         && last.x === Number(bay.getAttribute("x")) + Number(bay.getAttribute("width"))/2
         && last.y === Number(bay.getAttribute("y")) + Number(bay.getAttribute("height"))/2;
