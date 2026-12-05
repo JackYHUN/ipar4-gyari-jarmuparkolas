@@ -1,11 +1,13 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from tools.parking_evidence import latency, parse_lines, percentile, trace
+from tools.parking_evidence import latency, parse_lines, percentile, trace, verified_latency
 
 
 def event(kind, message, car="CAR01", slot="P01", run="run", **updates):
@@ -123,6 +125,30 @@ class TraceTest(unittest.TestCase):
 
 
 class LatencyTest(unittest.TestCase):
+    def test_cli_requires_full_campaign_not_a_standalone_operations_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory) / "operations.jsonl"
+            out = p.with_suffix(".json")
+            p.write_text(chr(10).join(json.dumps(x) for x in operations()), encoding="utf-8")
+            cmd = [sys.executable, "-m", "tools.parking_evidence", "latency", str(p), "--output", str(out)]
+            result = subprocess.run(cmd, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(out.exists())
+
+    def test_latency_does_not_run_on_changed_unverified_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory) / "operations.jsonl"
+            data = chr(10).join(json.dumps(x) for x in operations()).encode()
+            manifest = {"files_sha256":{"operations.jsonl":hashlib.sha256(data).hexdigest()}}
+            p.with_name("manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            with patch("experiments.verify_campaign.verify") as checker:
+                with self.assertRaisesRegex(ValueError,"kampányjegyzék"):
+                    verified_latency(p,data+b" ")
+                checker.assert_not_called()
+                checker.return_value = {"paired_analysis_units":2,"measured_operations":len(operations())}
+                self.assertEqual(verified_latency(p,data)["pair_count"],2)
+                checker.assert_called_once_with(p.resolve().parent,historical=True)
+
     def test_pairing_and_descriptive_spread(self):
         result = latency(operations() + [{"warmup": True}])
         self.assertEqual(result["warmups_excluded"], 1)

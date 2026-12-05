@@ -196,6 +196,26 @@ def latency(records):
             "descriptive_operations": spread}
 
 
+def verified_latency(source, data):
+    """Analyze the exact operations bytes from a complete, verified campaign."""
+    from experiments.verify_campaign import verify
+
+    directory = source.resolve().parent
+    if source.name != "operations.jsonl":
+        raise ValueError("A válaszidő-elemzéshez a kampány eredeti operations.jsonl fájlja kell")
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8-sig"))
+    expected = manifest["files_sha256"]["operations.jsonl"]
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("Az operations.jsonl nem egyezik a kampányjegyzékkel")
+    verification = verify(directory, historical=True)
+    stats = latency(parse_lines(data.decode("utf-8-sig").splitlines(), source.name))
+    measured = sum(row["n"] for row in stats["descriptive_operations"].values())
+    if (stats["pair_count"] != verification["paired_analysis_units"]
+            or measured != verification["measured_operations"]):
+        raise ValueError("A leíró minta nem egyezik az ellenőrzött kampánnyal")
+    return {**stats, "campaign_verification": verification}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("analysis", choices=("trace", "latency"))
@@ -209,8 +229,8 @@ def main():
     try:
         # Parse and fingerprint the same byte sequence, even if a producer rewrites the export.
         data = args.source.read_bytes()
-        result = (trace if args.analysis == "trace" else latency)(
-            parse_lines(data.decode("utf-8-sig").splitlines(), args.source.name))
+        result = (trace(parse_lines(data.decode("utf-8-sig").splitlines(), args.source.name))
+                  if args.analysis == "trace" else verified_latency(args.source, data))
         result = {"analysis": args.analysis, "source_file": args.source.name,
                   "source_sha256": hashlib.sha256(data).hexdigest(), **result}
         output = json.dumps(result, indent=2, allow_nan=False) + "\n"
@@ -219,7 +239,7 @@ def main():
                 handle.write(output)
         else:
             print(output, end="")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(2, f"{exc}\n")
     return int(args.analysis == "trace" and (bool(result["violations"]) or
                (args.require_complete and (not result["confirmed"] or result["incomplete"]))))

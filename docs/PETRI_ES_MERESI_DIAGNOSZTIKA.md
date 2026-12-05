@@ -29,7 +29,7 @@ A vizsgálat nem teljes állapottér-bejárás, nem hitelesíti a nyers adat ere
 
 ## Válaszidő-ingadozás
 
-A parancs a kampány `observed_consistency_ms` értékeit dolgozza fel, a bemelegítéseket kizárja. A megfigyelt válaszidő a művelet kezdeményezésétől a konzisztens megfigyelői állapot első sikeres lekérdezéséig tart, így nem puszta hálózati késleltetés. Az egyes feltételek P50, P95 és P95–P50 mutatója műveletszintű, leíró statisztika, lineárisan interpolált mintakvantilissel. A páros elemzés továbbra is futásonkénti mediánokon alapul; a műveleteket nem kezeli független kísérleti ismétlésként. Hiányos vagy azonos futásokat újrahasználó páros vizsgálatot nem fogad el.
+A parancs a kampány `observed_consistency_ms` értékeit dolgozza fel, a bemelegítéseket kizárja. A megfigyelt válaszidő a művelet kezdeményezésétől a konzisztens megfigyelői állapot első sikeres lekérdezéséig tart, így nem puszta hálózati késleltetés. Az egyes feltételek P50, P95 és P95–P50 mutatója műveletszintű, leíró statisztika, lineárisan interpolált mintakvantilissel. A páros elemzés továbbra is futásonkénti mediánokon alapul; a műveleteket nem kezeli független kísérleti ismétlésként. A parancssori mód a teljes, kibontott kampányt ellenőrzi a fájljegyzékkel, a tervvel és a nyers állapotadatokkal, mielőtt statisztikát közöl. Az önmagában átadott operations.jsonl, a hiányos mintasor és a módosított adat nem elegendő. Történeti forrásverzió megengedett; az eltérő forrásfájlokat a kimenet külön felsorolja.
 
 Tananyag: [Ipar 4.0, diszkrét események/Petri-hálók és ipari hálózatok](https://www.unigaku.com/courses/industry-40/).
 
