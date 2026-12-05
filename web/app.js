@@ -747,16 +747,17 @@ function renderMap(world, centralSlots) {
   const gateY = yardY(28), walkwayY = 366;
   const road = `M 77 ${gateY} H 560 V 140 H 112`;
   const facility = `<g class="live05-hall" aria-hidden="true">
-      <path d="M66 268V290Q66 301 75 ${gateY}H85Q94 301 94 290V268Z" fill="#415565" stroke="#829bad" stroke-width="1"/>
+      <path d="M66 266V290Q66 301 75 ${gateY}H85Q94 301 94 290V266Z" fill="#415565" stroke="#829bad" stroke-width="1"/>
       <path d="M69 272v19m22-19v19" stroke="#94aabb" stroke-width=".8" opacity=".8"/>
       <path d="M80 278v16l-4-4m4 4 4-4" fill="none" stroke="#b5dacf" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
-      <rect data-yard-hall x="28" y="177" width="180" height="92" rx="11" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
+      <rect data-yard-hall x="28" y="177" width="180" height="92" rx="11" fill="#334b5e"/>
+      <path d="M66 269H39a11 11 0 0 1-11-11V188a11 11 0 0 1 11-11H197a11 11 0 0 1 11 11V258a11 11 0 0 1-11 11H94" fill="none" stroke="#849bad" stroke-width="1"/>
       <path d="M42 198H194" stroke="#5d7588" stroke-width=".85"/>
       <text class="map-landmark" x="118" y="193" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
       <text class="map-queue-title" x="118" y="208" text-anchor="middle" fill="#bfd0dc">Indulási sor</text>
       <rect data-yard-queue x="39" y="241" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
       <rect data-yard-queue-secondary x="39" y="212" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
-      <path d="M66 269h28m-28 3v4m28-4v4" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
+      <path d="M66 268v8m28-8v8" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
       <circle data-yard-gate cx="80" cy="${gateY}" r="3" fill="#b5eddd"/>
       <text class="map-landmark-secondary" x="103" y="286" fill="#c6eee2">Kijárat</text>
     </g>`;
@@ -771,7 +772,6 @@ function renderMap(world, centralSlots) {
     <g class="live05-model-layer" transform="translate(0 14)">
     <rect x="106" y="29" width="422" height="77" rx="3" fill="#253647" stroke="#354b61"/>
     <text class="map-landmark-secondary" x="108" y="25" fill="#cbdae7">Parkolósor</text>
-    <path d="M207 184H519V261H207Z" fill="#253647" stroke="#354b61" stroke-width="1"/>
     <path d="${road}" fill="none" stroke="#5a7083" stroke-width="59" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${road}" fill="none" stroke="#354657" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
     ${facility}
