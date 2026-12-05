@@ -909,3 +909,50 @@ html:has(.live05-body) {background:#1b2229;color-scheme:dark}
   .live05-body .planner-tools {display:flex;flex-direction:column;}
   .live05-body .planner #yard {max-height:none;}
 }
+
+/* Log is a data view first. Optional diagnostics and architecture are below, without bright bands. */
+.live05-body .evidence-section {margin-top:24px;padding-top:10px;border-top:1px solid #364b5b;}
+.live05-body .evidence-section .section-title {align-items:center;margin-bottom:12px;gap:12px}
+.live05-body .evidence-section .section-title h2 {font-size:20px;letter-spacing:-.02em}
+.live05-body .evidence-section .section-title p {margin:3px 0 0;color:#a8becd;font-size:12px;line-height:1.45}
+.live05-body .evidence-section .exports {gap:6px;max-width:none}
+.live05-body .logs-grid {grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:10px;align-items:start}
+.live05-body .evidence-section .logs-grid .card-head {min-height:44px;background:#283744}
+.live05-body .events {height:auto;max-height:271px;padding:0 12px;}
+.live05-body .events li {grid-template-columns:58px minmax(0,1fr);gap:8px;padding:8px 0;font-size:12px}
+.live05-body .events li strong {font-size:11px;color:#c5dbe7}
+.live05-body .events li:last-child {border-bottom:0}
+.live05-body .events time {color:#abd2d8}
+.live05-body .messages-wrap {height:auto;max-height:249px;}
+.live05-body .messages-wrap td {padding:5px 11px;}
+.live05-body .messages-wrap th {padding:8px 11px;z-index:1}
+.live05-body .messages-wrap td button {min-height:29px;font-size:11px;}
+.live05-body #payload-details {padding:0 11px;}
+.live05-body #payload-details summary {min-height:36px;font-size:11px;}
+.live05-body .log-path {margin:8px 1px 14px;font-size:11px}
+.live05-log-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;margin-bottom:10px;}
+.live05-body .live05-log-tools > .card {margin:0;}
+.live05-body .live05-log-tools .diagnostic-head{gap:8px;align-items:flex-start;}
+.live05-body .live05-log-tools .diagnostic-head h3{font-size:13px;}
+.live05-body .live05-log-tools .diagnostic-head p{margin:3px 0 0;font-size:11px;line-height:1.4;color:#b1c8d6}
+.live05-body .live05-log-tools .diagnostic-body {padding:9px 12px;}
+.live05-body .live05-log-tools .diagnostic-head .button {min-height:32px}
+.live05-connection {border:1px solid #384e60;border-radius:4px;background:#222e39;color:#d9e8ef;}
+.live05-connection > summary {cursor:pointer;padding:9px 12px;font-size:12px;font-weight:700;line-height:1.35;}
+.live05-connection > summary > span {color:#a7bdcb;font-size:11px;font-weight:400;margin-left:10px;}
+.live05-body .live05-connection .pipeline {background:#202d38;border:0;border-top:1px solid #384e60;border-radius:0;margin:0;padding:10px 12px;gap:7px;}
+.live05-body .live05-connection .pipeline > div {background:transparent;padding:0 0 0 20px;min-width:0;}
+.live05-body .live05-connection .pipeline strong {color:#e3eff4;}
+.live05-body .live05-connection .pipeline small {margin-top:2px;}
+@media (max-width:950px) {
+ .live05-body .evidence-section .exports {justify-content:flex-start;flex-wrap:wrap;}
+ .live05-body .logs-grid,.live05-log-tools {grid-template-columns:minmax(0,1fr);}
+}
+@media (max-width:580px) {
+ .live05-body .evidence-section .section-title {display:flex;flex-direction:column;align-items:flex-start;}
+ .live05-body .live05-log-tools .diagnostic-head {flex-wrap:wrap;}
+ .live05-body .live05-connection .pipeline {gap:10px;}
+ .live05-body .live05-connection .pipeline > div {flex:1 1 43%;}
+ .live05-body .messages-wrap td,.live05-body .messages-wrap th {padding-inline:7px;}
+ .live05-body .messages-wrap td button {max-width:140px;}
+}
