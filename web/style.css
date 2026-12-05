@@ -965,3 +965,18 @@ html:has(.live05-body) {background:#1b2229;color-scheme:dark}
 /* Condensed labels for the single indoor queue; live driving labels keep their normal weight and size. */
 .live05-body #yard .live05-queued .map-car-label {font-size:7.3px;}
 .live05-body #yard .map-queue-title {font-size:8.5px;font-weight:650;letter-spacing:.02em;}
+
+/* Keep the expanded inspector legible in every sensor state. */
+.live05-body .sensor-block {background:#263743;border-color:#516773;color:#e8f2f8}
+.live05-body .sensor-heading {border-color:#435968;color:#c5d6e0}
+.live05-body .sensor-tag {background:#344958;color:#d4e4ee}
+.live05-body #sensor {background:#1d2b37}
+.live05-body #sensor[data-tone="clear"] {background:#203746}
+.live05-body #sensor[data-tone="warning"] {background:#213b42}
+.live05-body #sensor[data-tone="danger"] {background:#372d37}
+.live05-body #sensor-state-tag[data-tone="inactive"] {color:#b6c8d4}
+.live05-body #sensor-state-tag[data-tone="clear"] {color:#b8ddef}
+.live05-body #sensor-state-tag[data-tone="warning"] {color:#b5eddd}
+.live05-body #sensor-state-tag[data-tone="danger"] {color:#ffc1ba}
+.live05-body .sensor-note {background:#243441;border-color:#435968;color:#edf4f9}
+.live05-body .sensor-note span {color:#c1d0d9}

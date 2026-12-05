@@ -657,11 +657,11 @@ const factoryBendLength = FACTORY_LANE.bend * Math.PI;
 const factoryLanePath = `M ${FACTORY_LANE.x} ${FACTORY_LANE.y} V 263 A 13 13 0 0 1 93 250 H ${FACTORY_LANE.turnX} A 15 15 0 0 0 ${FACTORY_LANE.turnX} 220 H ${FACTORY_LANE.tailX}`;
 function factoryPose(distance) {
   const {x, y, elbow, bend, turnX} = FACTORY_LANE;
-  if (distance <= 6) return {x, y:y-distance, angle:90, labelX:-16, labelY:3};
+  if (distance <= 6) return {x, y:y-distance, angle:90, labelX:-20, labelY:3};
   let d = distance - 6;
   if (d < factoryElbowLength) {
     const t = d / elbow;
-    return {x:x+elbow*(1-Math.cos(t)), y:263-elbow*Math.sin(t), angle:90+180*t/Math.PI, labelX:-16*Math.cos(t), labelY:3+8*Math.sin(t)};
+    return {x:x+elbow*(1-Math.cos(t)), y:263-elbow*Math.sin(t), angle:90+180*t/Math.PI, labelX:-20*Math.cos(t), labelY:3+8*Math.sin(t)};
   }
   d -= factoryElbowLength;
   if (d <= factoryStraightLength) return {x:x+elbow+d, y:250, angle:180, labelX:0, labelY:11};
@@ -894,15 +894,15 @@ function renderInspector(car) {
   const tone = failed ? "danger" : !approach ? "inactive" : seen ? "warning" : "clear";
   $("sensor").dataset.tone = tone;
   if ($("sensor-state-tag")) { set("sensor-state-tag", failed ? "Hibás minta" : approach ? "Aktív megközelítés" : "Nem aktív útszakasz"); $("sensor-state-tag").dataset.tone = tone; }
-  const color = failed ? "#bd6e67" : !approach ? "#777970" : seen ? "#bf8b43" : "#006553";
+  const color = seen ? "#a3e6d6" : "#9bc5de";
   const field = !failed && approach ? `<path d="M 150 132 L 80 28 A 125 125 0 0 1 220 28 Z" fill="${color}" opacity=".1"/>
     <path d="M 80 28 A 125 125 0 0 1 220 28 M 100 58 A 90 90 0 0 1 200 58 M 122 88 A 50 50 0 0 1 178 88" fill="none" stroke="${color}" opacity=".6" stroke-width="1" stroke-dasharray="3 4"/>
     <path d="M 150 132 L 80 28 M 150 132 L 220 28" stroke="${color}" opacity=".35" stroke-width="1"/>` : "";
   $("sensor").innerHTML = `${field}
     <g transform="translate(150 121) rotate(-90)">${vehicleGlyph(failed ? "stop" : "active")}</g>
-    ${seen && !failed && approach ? `<g transform="translate(150 47)"><circle r="15" fill="#fff4df" stroke="#c9944f"/><circle cy="-5" r="3" fill="#a47133"/><path d="M 0 -1 v 8 m 0 -5 l -5 4 m 5 -4 l 5 4 M 0 7 l -4 5 m 4 -5 l 4 5" stroke="#a47133" stroke-width="2" fill="none" stroke-linecap="round"/></g>` : ""}
+    ${seen && !failed && approach ? `<g transform="translate(150 47)"><circle r="15" fill="#34575b" stroke="#a3e6d6"/><circle cy="-5" r="3" fill="#ddf8ef"/><path d="M 0 -1 v 8 m 0 -5 l -5 4 m 5 -4 l 5 4 M 0 7 l -4 5 m 4 -5 l 4 5" stroke="#ddf8ef" stroke-width="2" fill="none" stroke-linecap="round"/></g>` : ""}
     ${failed ? `<path d="M 141 42 l 18 18 m 0 -18 l -18 18" stroke="#bd6e67" stroke-width="2"/>` : ""}
-    <text x="282" y="23" text-anchor="end" font-family="Consolas,monospace" font-size="10" fill="#4c5349">${fmt(sensor.range_m,0)} m</text>
+    <text x="282" y="23" text-anchor="end" font-family="Consolas,monospace" font-size="10" fill="#d2e1ec">${fmt(sensor.range_m,0)} m</text>
     <text x="16" y="145" font-size="8" fill="#555a4f">HATÓTÁV SZEMLÉLTETÉSE</text>`;
   set("sensor-result", failed ? "Érvénytelen érzékelőminta" : !approach ? "Zebraérzékelés ezen a szakaszon nincs" : seen ? (sensor.braking ? "Gyalogos észlelve · fékezés vagy megállás" : "Gyalogos észlelve") : "Nincs észlelt gyalogos");
   set("sensor-detail", `Virtuális zebraérzékelő · ${fmt(sensor.range_m,0)} m · ${fmt(1 / num(state.config?.dt, 0.1),0)} Hz modellidőben`);

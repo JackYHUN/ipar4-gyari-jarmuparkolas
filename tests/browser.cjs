@@ -241,6 +241,23 @@ async function main() {
     await secondPage.close();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Szüneteltetve");
     assert.equal(await page.locator("#comparison-a").textContent(), oldRun + " · Teljes");
+    await page.locator(".sensor-block summary").click();
+    assert.ok(await page.evaluate(() => {
+      const contrast = (a,b) => {
+        const luminosity = css => (css.match(/\d+/g) || []).slice(0,3).map(Number)
+          .map(c=>c/255).map(c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4)
+          .reduce((l,c,i)=>l+c*[0.2126,0.7152,0.0722][i],0);
+        const lum=[luminosity(a),luminosity(b)].sort((x,y)=>x-y);
+        return (lum[1]+0.05)/(lum[0]+0.05);
+      };
+      const note = document.querySelector(".sensor-note");
+      const diagram = document.querySelector("#sensor");
+      const background = getComputedStyle(note).backgroundColor;
+      return contrast(getComputedStyle(note.querySelector("strong")).color, background) >= 4.5
+        && contrast(getComputedStyle(note.querySelector("span")).color, background) >= 4.5
+        && contrast(getComputedStyle(diagram.querySelector("text")).fill, getComputedStyle(diagram).backgroundColor) >= 4.5;
+    }), "The expanded radar's instructional text remains legible on the dark surface");
+    await page.locator(".sensor-block summary").click();
     const sensor = page.locator('[data-action="sensor_failure"]');
     await sensor.click();
     await page.waitForFunction(() => document.querySelector('[data-action="sensor_failure"]').ariaPressed === "true");
