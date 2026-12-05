@@ -255,7 +255,7 @@ async function main() {
       const background = getComputedStyle(note).backgroundColor;
       return contrast(getComputedStyle(note.querySelector("strong")).color, background) >= 4.5
         && contrast(getComputedStyle(note.querySelector("span")).color, background) >= 4.5
-        && contrast(getComputedStyle(diagram.querySelector("text")).fill, getComputedStyle(diagram).backgroundColor) >= 4.5;
+        && [...diagram.querySelectorAll("text")].every(label => contrast(getComputedStyle(label).fill, getComputedStyle(diagram).backgroundColor) >= 4.5);
     }), "The expanded radar's instructional text remains legible on the dark surface");
     await page.locator(".sensor-block summary").click();
     const sensor = page.locator('[data-action="sensor_failure"]');

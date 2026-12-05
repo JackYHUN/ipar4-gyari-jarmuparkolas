@@ -903,7 +903,7 @@ function renderInspector(car) {
     ${seen && !failed && approach ? `<g transform="translate(150 47)"><circle r="15" fill="#34575b" stroke="#a3e6d6"/><circle cy="-5" r="3" fill="#ddf8ef"/><path d="M 0 -1 v 8 m 0 -5 l -5 4 m 5 -4 l 5 4 M 0 7 l -4 5 m 4 -5 l 4 5" stroke="#ddf8ef" stroke-width="2" fill="none" stroke-linecap="round"/></g>` : ""}
     ${failed ? `<path d="M 141 42 l 18 18 m 0 -18 l -18 18" stroke="#bd6e67" stroke-width="2"/>` : ""}
     <text x="282" y="23" text-anchor="end" font-family="Consolas,monospace" font-size="10" fill="#d2e1ec">${fmt(sensor.range_m,0)} m</text>
-    <text x="16" y="145" font-size="8" fill="#555a4f">HATÓTÁV SZEMLÉLTETÉSE</text>`;
+    <text x="16" y="145" font-size="8" fill="#c1d0d9">HATÓTÁV SZEMLÉLTETÉSE</text>`;
   set("sensor-result", failed ? "Érvénytelen érzékelőminta" : !approach ? "Zebraérzékelés ezen a szakaszon nincs" : seen ? (sensor.braking ? "Gyalogos észlelve · fékezés vagy megállás" : "Gyalogos észlelve") : "Nincs észlelt gyalogos");
   set("sensor-detail", `Virtuális zebraérzékelő · ${fmt(sensor.range_m,0)} m · ${fmt(1 / num(state.config?.dt, 0.1),0)} Hz modellidőben`);
 }
