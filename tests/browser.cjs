@@ -78,7 +78,8 @@ async function main() {
     assert.ok(await page.evaluate(() => {
       const inspector = document.querySelector(".inspector").getBoundingClientRect();
       const scenarios = document.querySelector("#scenarios").getBoundingClientRect();
-      return inspector.bottom <= scenarios.top && scenarios.left >= 0 && scenarios.right <= innerWidth;
+      return (inspector.bottom <= scenarios.top || scenarios.bottom <= inspector.top)
+        && scenarios.left >= 0 && scenarios.right <= innerWidth;
     }), "The mobile vehicle panel and scenario controls must not overlap");
     await page.emulateMedia({reducedMotion:"reduce"});
     const scenarios = page.getByRole("link", {name:"Próbák", exact:true});
