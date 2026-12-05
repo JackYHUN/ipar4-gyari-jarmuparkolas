@@ -1,12 +1,12 @@
 # Petri-hálós folyamatellenőrzés és válaszidő-diagnosztika
 
-A diagnosztika olvassa a szimulátor exportjait, de nem avatkozik be az MQTT-adatútba vagy a járművezérlésbe. Python 3.12-t és kizárólag szabványos modulokat használ. A parancsokat a projekt gyökeréből futtasd:
+A diagnosztika olvassa a szimulátor exportjait, de nem avatkozik be az MQTT-adatútba vagy a járművezérlésbe. A nyomvonal- és a mintaingadozás-elemzés az alap Python 3.12-vel is fut. A teljes kampány válaszidő-ellenőrzéséhez és a tesztekhez a projekt telepített függőségei is kellenek. A parancsokat a projekt gyökeréből, a README-ben megadott virtuális környezet Pythonjával futtasd:
 
 ```powershell
-python -m tools.parking_evidence trace "C:\utvonal\mqtt.jsonl"
-python -m tools.parking_evidence trace "C:\utvonal\teljes-mqtt.jsonl" --require-complete --output nyomvonal.json
-python -m tools.parking_evidence latency "C:\utvonal\operations.jsonl" --output valaszido.json
-python -m unittest tests.test_parking_evidence -v
+.\.venv\Scripts\python.exe -m tools.parking_evidence trace "C:\utvonal\mqtt.jsonl"
+.\.venv\Scripts\python.exe -m tools.parking_evidence trace "C:\utvonal\teljes-mqtt.jsonl" --require-complete --expected-cars 3 --output nyomvonal.json
+.\.venv\Scripts\python.exe -m tools.parking_evidence latency "C:\utvonal\operations.jsonl" --output valaszido.json
+.\.venv\Scripts\python.exe -m unittest tests.test_parking_evidence -v
 ```
 
 A `--output` új fájlt hoz létre, nem ír felül korábbi eredményt. Enélkül a JSON a szabványos kimenetre kerül. A kimenet tartalmazza a bemeneti fájl SHA-256 lenyomatát. A projekt nyilvános forrása a teszteket tartalmazza, a mellékelt kampányadatok a beadási csomagból érhetők el.
@@ -23,7 +23,7 @@ A `--output` új fájlt hoz létre, nem ír felül korábbi eredményt. Enélkü
 
 A [háló ábrája](parking-petri.dot) futás- és járműazonosítónként értendő. A tranzíció mindig egy tokent fogyaszt és egyet hoz létre. A foglalási azonosítók a foglalástól a lezárásig nem változhatnak. Egy helyet egy futásban legfeljebb egy autonóm jármű foglalhat a modellben. A kézi feltöltés és törlés a háló határán kívül van. Azonos MQTT-üzenet ismételt beérkezése nem mozdítja tovább a tokent; azonos azonosítóhoz eltérő vizsgált tartalom hibát jelez.
 
-A megfigyelő külön listázza az érzékelő- vagy kapcsolatkimaradás miatti megállást, a késői gyalogosjelet, a parkolási hibát és az ismételt foglalásegyeztetést. Ezek diagnosztikai megfigyelések, nem önmagukban szabályszegések. A megfigyelő az export sorrendjében vizsgálja a rekordokat. Egy megszakított vagy hiányos export nem igazolja a teljes folyamatot. A befejezetlen járművek nem szabályszegések, kivéve ha a futást a parancsban teljesnek jelölöd (`--require-complete`: nem nulla visszatérés befejezetlen vagy üres futásra).
+A megfigyelő külön listázza az érzékelő- vagy kapcsolatkimaradás miatti megállást, a késői gyalogosjelet, a parkolási hibát és az ismételt foglalásegyeztetést. Ezek diagnosztikai megfigyelések, nem önmagukban szabályszegések. A megfigyelő az export sorrendjében vizsgálja a rekordokat. Egy megszakított vagy hiányos export nem igazolja a teljes folyamatot. Alapesetben a nyomvonal részfutásként is vizsgálható. Ha minden tervezett autó lezárását igazolni kell, használd a teljes MQTT JSONL-exportot, és add meg a futásban ténylegesen beállított autószámot, például: `--require-complete --expected-cars 3`. A szigorú mód csak egy futás egyező világállapotával és minden tervezett autó visszaigazolásával sikeres; egy export, amelyben a későbbi autók még nem jelentek meg, nem minősül teljesnek.
 
 A vizsgálat nem teljes állapottér-bejárás, nem hitelesíti a nyers adat eredetét a fájl SHA-256 lenyomatán túl, és nem verifikál fizikai járműbiztonságot. A diagnosztikát a teljes futás elejétől exportált naplóval használd.
 
@@ -47,7 +47,7 @@ A 120 induláskori mintán és a 240 azonos modelllépésű újraközlésen kív
 
 A ZIP kibontott `forras` könyvtárában:
 ```powershell
-python -m mini_yard.delay_variation results/mqtt-campaign-2026-11-26-r8 --out mintaingadozas.json
+.\.venv\Scripts\python.exe -m mini_yard.delay_variation results/mqtt-campaign-2026-11-26-r8 --out mintaingadozas.json
 ```
 
 A program a kampánytervben felsorolt összes futáspárt megköveteli. A terv, az elemezendő nyers naplók és a futáskonfigurációk SHA-256 lenyomatának egyeznie kell az eredeti kampányjegyzékkel. Hiányzó futás, megváltozott bemenet vagy nem egyező konfiguráció esetén nem ad eredményt. Ez a csomag épségének ellenőrzése, nem digitális aláírás vagy eredethitelesítés. A beadási csomag `bizonyitek/r34` mappájának JSON-ja megadja az ellenőrzött bemenetek számát és a futásonkénti lenyomatokat. A második ellenőrzés a becsült fogadói időköz és a küldői időköz különbségéből, független kvantilisszámítással ugyanazt a két értéket adta.

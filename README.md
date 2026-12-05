@@ -32,7 +32,7 @@ A térkép mellett található kezelővel egy szabad parkolóhelyre már leparko
 
 A parkolókoordinátor az MQTT-n érkező elhelyezési kérésről a hely aktuális állapota alapján dönt. Foglalt vagy lefoglalt helyet nem ír felül. Az elfogadott autó a fogadott világállapotban és a térképen is megjelenik; a kezelő megvárja a visszaigazolást. Az elhelyezések az MQTT-naplóban visszakereshetők.
 
-Ezek a helyben álló autók a `world.parked_cars` listában találhatók. A gyártósorról érkező autók továbbra is a `world.cars` listát alkotják: a teljesítési számláló a három érkező autót méri, a szabad helyek száma viszont mindkét csoport foglalását figyelembe veszi. Új futásban a kézzel elhelyezett autók is törlődnek. Ha minden hely elfogy, az érkező autó kiosztásra vár.
+Ezek a helyben álló autók a `world.parked_cars` listában találhatók. A gyártósorról érkező autók továbbra is a `world.cars` listát alkotják: a teljesítési számláló az adott futás beállított számú érkező autóját méri (alapból hármat), a szabad helyek száma viszont mindkét csoport foglalását figyelembe veszi. Új futásban a kézzel elhelyezett autók is törlődnek. Ha minden hely elfogy, az érkező autó kiosztásra vár.
 
 A **„Kézzel elhelyezett autó”** választóból egy ilyen háttérjármű külön is eltávolítható az **„Autó eltávolítása”** gombbal. A hely felszabadításáról is az MQTT-koordinátor dönt; a rajz csak visszaigazolt változás után módosul. Futó modellben a kapacitásra váró autó a következő helyigénylésével megkaphatja a felszabadult helyet, új futás nélkül. A gyártósorról érkező flotta lefoglalt helye és már leparkolt autója ezzel nem távolítható el.
 

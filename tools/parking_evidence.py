@@ -143,6 +143,46 @@ def trace(records, *, include_comparison=False):
     return result
 
 
+def trace_for_expected_fleet(records, expected_cars):
+    """Check all declared vehicles, not only tokens that appear in a log prefix."""
+    expected = {f"CAR{i + 1:02d}" for i in range(expected_cars)}
+    run_ids = set()
+    matching_roster = False
+    invalid_roster = False
+
+    def observe():
+        nonlocal matching_roster, invalid_roster
+        for record in records:
+            p = record.get("payload")
+            if isinstance(p, dict):
+                run_id = p.get("run_id")
+                if isinstance(run_id, str) and run_id:
+                    run_ids.add(run_id)
+            if record.get("relative_topic") == "world":
+                cars = p.get("cars") if isinstance(p, dict) else None
+                roster = [car.get("id", car.get("car_id")) if isinstance(car, dict) else None
+                          for car in cars] if isinstance(cars, list) else []
+                conforms = (isinstance(run_id, str) and bool(run_id)
+                            and len(roster) == len(expected)
+                            and all(isinstance(car, str) for car in roster)
+                            and set(roster) == expected) if isinstance(p, dict) else False
+                matching_roster |= conforms
+                invalid_roster |= not conforms
+            yield record
+
+    result = trace(observe())
+    confirmed = {r["car_id"] for r in result["confirmed"]}
+    observed = {r["car_id"] for r in result["final_places"]}
+    valid_roster = matching_roster and not invalid_roster
+    result["coverage"] = {"expected": expected_cars, "confirmed_expected": len(confirmed & expected),
+                          "missing_confirmation": sorted(expected - confirmed),
+                          "unexpected_ids": sorted(observed - expected),
+                          "run_ids": sorted(run_ids), "world_roster_matches": valid_roster,
+                          "complete": len(run_ids) == 1 and valid_roster and confirmed == expected
+                                      and observed == expected and not result["violations"]}
+    return result
+
+
 def percentile(values, proportion):
     """Linear interpolation between adjacent sorted values (Hyndman–Fan type 7)."""
     ordered = sorted(values)
@@ -221,16 +261,26 @@ def main():
     parser.add_argument("analysis", choices=("trace", "latency"))
     parser.add_argument("source", type=Path)
     parser.add_argument("--require-complete", action="store_true",
-                        help="fail a trace with no autonomous parking or an unfinished token")
+                        help="verify every planned car of one run using its world roster")
+    parser.add_argument("--expected-cars", type=int, help="planned autonomous vehicle count for strict trace")
     parser.add_argument("--output", type=Path, help="write a new UTF-8 JSON file (never overwrite)")
     args = parser.parse_args()
     if args.require_complete and args.analysis != "trace":
         parser.error("--require-complete only applies to trace")
+    if args.expected_cars is not None and not args.require_complete:
+        parser.error("--expected-cars requires --require-complete")
+    if args.require_complete:
+        from mini_yard.model import MAX_CARS
+        if args.expected_cars is None or not 1 <= args.expected_cars <= MAX_CARS:
+            parser.error(f"--require-complete needs --expected-cars in 1..{MAX_CARS}")
     try:
         # Parse and fingerprint the same byte sequence, even if a producer rewrites the export.
         data = args.source.read_bytes()
-        result = (trace(parse_lines(data.decode("utf-8-sig").splitlines(), args.source.name))
-                  if args.analysis == "trace" else verified_latency(args.source, data))
+        if args.analysis == "trace":
+            rows = parse_lines(data.decode("utf-8-sig").splitlines(), args.source.name)
+            result = trace_for_expected_fleet(rows, args.expected_cars) if args.require_complete else trace(rows)
+        else:
+            result = verified_latency(args.source, data)
         result = {"analysis": args.analysis, "source_file": args.source.name,
                   "source_sha256": hashlib.sha256(data).hexdigest(), **result}
         output = json.dumps(result, indent=2, allow_nan=False) + "\n"
@@ -242,7 +292,7 @@ def main():
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(2, f"{exc}\n")
     return int(args.analysis == "trace" and (bool(result["violations"]) or
-               (args.require_complete and (not result["confirmed"] or result["incomplete"]))))
+               (args.require_complete and not result["coverage"]["complete"])))
 
 
 if __name__ == "__main__":

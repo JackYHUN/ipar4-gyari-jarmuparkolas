@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.parking_evidence import latency, parse_lines, percentile, trace, verified_latency
+from tools.parking_evidence import latency, parse_lines, percentile, trace, trace_for_expected_fleet, verified_latency
 
 
 def event(kind, message, car="CAR01", slot="P01", run="run", **updates):
@@ -35,6 +35,24 @@ def operations():
 
 
 class TraceTest(unittest.TestCase):
+    def test_strict_trace_rejects_missing_unseen_fleet_member(self):
+        world={"relative_topic":"world","payload":{"run_id":"run","cars":[{"id":"CAR01"},{"id":"CAR02"}]}}
+        prefix=[world,*complete()]
+        self.assertEqual(trace(prefix)["incomplete"],0)
+        checked=trace_for_expected_fleet(prefix,2)["coverage"]
+        self.assertEqual(checked["missing_confirmation"],["CAR02"])
+        self.assertFalse(checked["complete"])
+        self.assertFalse(trace_for_expected_fleet(prefix,1)["coverage"]["world_roster_matches"])
+        self.assertFalse(trace_for_expected_fleet(complete(),1)["coverage"]["complete"])
+        second=[event(kind,"s"+str(i),car="CAR02",slot="P02") for i,kind in enumerate(
+            ("dispatched","parking_granted","parking_report","parked"))]
+        self.assertTrue(trace_for_expected_fleet([*prefix,*second],2)["coverage"]["complete"])
+
+    def test_strict_trace_does_not_merge_runs(self):
+        world={"relative_topic":"world","payload":{"run_id":"run","cars":[{"id":"CAR01"}]}}
+        other={"relative_topic":"telemetry/CAR01","payload":{"run_id":"other"}}
+        self.assertFalse(trace_for_expected_fleet([world,*complete(),other],1)["coverage"]["complete"])
+
     def test_completed_and_run_scoped(self):
         result = trace(complete() + complete("second"))
         self.assertEqual(len(result["confirmed"]), 2)
@@ -114,7 +132,7 @@ class TraceTest(unittest.TestCase):
             out = p.with_suffix(".json")
             p.write_text(json.dumps(complete()[0])+"\n", encoding="utf-8")
             cmd = [sys.executable, "-m", "tools.parking_evidence", "trace", str(p)]
-            checked = subprocess.run(cmd + ["--require-complete", "--output", str(out)],
+            checked = subprocess.run(cmd + ["--require-complete", "--expected-cars", "1", "--output", str(out)],
                                      capture_output=True)
             self.assertEqual(checked.returncode, 1)
             self.assertEqual(json.loads(out.read_text())["incomplete"], 1)
