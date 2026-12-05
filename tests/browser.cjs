@@ -142,9 +142,14 @@ async function main() {
     assert.ok(await page.evaluate(() => {
       const row = document.querySelector("[data-yard-queue]");
       const gate = document.querySelector("[data-yard-gate]");
+      const north = document.querySelector('[data-yard-footway="north"]');
+      const south = document.querySelector('[data-yard-footway="south"]');
+      const top = north?.getPointAtLength(north.getTotalLength());
+      const bottom = south?.getPointAtLength(0);
       return row && +row.getAttribute("rx") === +row.getAttribute("height")/2
-        && gate && +gate.getAttribute("cx") === 80 && +gate.getAttribute("cy") === 280;
-    }), "The rounded staging row and factory gate must use the live model alignment");
+        && gate && +gate.getAttribute("cx") === 80 && +gate.getAttribute("cy") === 280
+        && top?.x === bottom?.x && top?.x === 300 && top?.y === 249 && bottom?.y === 311;
+    }), "The rounded staging row, factory gate and zebra approaches must use the live model alignment");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("Fut a"));

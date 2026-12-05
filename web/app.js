@@ -740,9 +740,13 @@ function renderMap(world, centralSlots) {
       <text class="map-landmark-secondary" x="115" y="304" fill="#b5eddd">Kijárat</text>
       <text class="map-landmark-secondary" x="325" y="377" text-anchor="middle" fill="#d9e7ef">Gyártócsarnok · Indulási sor</text>
     </g>`;
-  const walk = `M 176 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
+  const walk = `M 166 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
+  // Pedestrian route is a static map feature, not a second driving path or
+  // a simulated pedestrian trajectory. It joins both ends of the crossing.
+  const entranceY = 326;
+  const walkToPlant = `M ${crossingX} ${crossingY+halfWidth} V ${entranceY}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
-    <desc id="yard-desc">A parkolók felül, a gyártócsarnok indulási sora alul. A járművet a modell a csarnok kijáratához adja át, a mért mozgás onnan indul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
+    <desc id="yard-desc">A parkolók felül, a gyártócsarnok indulási sora alul. A járművet a modell a csarnok kijáratához adja át, a mért mozgás onnan indul. A zebra ${crossing ? "foglalt" : "szabad"}; az üzemi járdát a csarnok gyalogosbejáratával köti össze. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
     <rect class="live05-field" width="640" height="396" fill="#1a222d"/>
     <rect x="14" y="14" width="616" height="372" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
     <rect x="106" y="29" width="422" height="77" rx="3" fill="#253647" stroke="#354b61"/>
@@ -751,9 +755,12 @@ function renderMap(world, centralSlots) {
     <path d="${road}" fill="none" stroke="#5a7083" stroke-width="59" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${road}" fill="none" stroke="#354657" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
     ${facility}
-    <path d="${walk}" stroke="#829496" stroke-width="9" stroke-linejoin="round" fill="none"/>
-    <path d="${walk}" stroke="#3b4d56" stroke-width="7" stroke-linejoin="round" fill="none"/>
-    <text x="202" y="202" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosjárda</text>
+    <path data-yard-footway="north" d="${walk}" stroke="#829496" stroke-width="9" stroke-linejoin="round" fill="none"/>
+    <path data-yard-footway="south" d="${walkToPlant}" stroke="#829496" stroke-width="9" fill="none"/>
+    <path d="${walk} ${walkToPlant}" stroke="#3b4d56" stroke-width="7" stroke-linejoin="round" fill="none"/>
+    <path d="M${crossingX-7} 320v9h14v-9M${crossingX-5} 326h10" stroke="#a9c5c6" stroke-width="1" fill="none"/>
+    <text x="202" y="202" class="map-landmark-secondary" fill="#c4d2d7">Üzemi járda</text>
+    <text x="${crossingX+11}" y="315" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosbejárat</text>
     ${slotMarkup}
     <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" rx="2" fill="${crossing ? "#334d59" : "#2b3e50"}" stroke="#728b9c" stroke-width=".7"/>
     ${Array.from({length:7},(_,i)=>`<path d="M ${crossingX-halfLength+6} ${crossingY-halfWidth+(i+.5)*2*halfWidth/7} H ${crossingX+halfLength-6}" fill="none" stroke="#dbe4e9" stroke-width="2.4" stroke-linecap="round" opacity=".73"/>`).join("")}
