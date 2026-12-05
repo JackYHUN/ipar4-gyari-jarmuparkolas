@@ -148,7 +148,9 @@ async function main() {
       const bottom = south?.getPointAtLength(0);
       return row && +row.getAttribute("rx") === +row.getAttribute("height")/2
         && gate && +gate.getAttribute("cx") === 80 && +gate.getAttribute("cy") === 280
-        && top?.x === bottom?.x && top?.x === 300 && top?.y === 249 && bottom?.y === 311;
+        && top?.x === bottom?.x && top?.x === 300 && top?.y === 249 && bottom?.y === 311
+        && south.getPointAtLength(south.getTotalLength()).y === 345
+        && !!document.querySelector("[data-yard-queue-secondary]");
     }), "The rounded staging row, factory gate and zebra approaches must use the live model alignment");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();

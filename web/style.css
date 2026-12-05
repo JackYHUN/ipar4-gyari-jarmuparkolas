@@ -962,3 +962,5 @@ html:has(.live05-body) {background:#1b2229;color-scheme:dark}
 @media (max-width:580px) {
   .live05-body .planner .map-wrap .map-layer {position:static;align-self:flex-end;margin:6px 8px 0;}
 }
+/* Condensed labels for the two five-vehicle waiting lanes; live driving labels keep their normal weight and size. */
+.live05-body #yard .live05-queued .map-car-label {font-size:7.7px;}

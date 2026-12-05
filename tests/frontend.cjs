@@ -169,12 +169,14 @@ async function main() {
     assert.equal(document.activeElement, element.children.find(child => child.dataset.car === "CAR01").button);
     document.activeElement = null;
   });
-  await check("map uses received positions and offers keyboard vehicle selection", () => {
+  await check("map retains received coordinates and offers keyboard selection in the schematic waiting hall", () => {
     const s = stateFixture(); ui.select("CAR01"); ui.renderMap(s.world, s.coordinator.slots);
     const markup = elements.get("yard").innerHTML;
     assert(markup.includes('data-car="CAR01"')); assert(markup.includes('data-car="CAR02"'));
-    assert(markup.includes("translate(200 280)")); assert(markup.includes("translate(140 350)"));
-    assert.equal((markup.match(/class="car-hit"/g) || []).length, 2);
+    assert(markup.includes("translate(200 280)"), "Driving car must follow observed positions");
+    assert(markup.includes('data-car="CAR02" data-x-m="14" data-y-m="35"'), "Keep the received waiting coordinates");
+    assert(markup.includes("translate(86 225) scale(.44)"), "Use a separate schematic waiting glyph inside the hall");
+    assert.equal((markup.match(/class="car-hit(?: [^"]+)?"/g) || []).length, 2);
     assert.equal((markup.match(/tabindex="0" role="button"/g) || []).length, 2);
     assert(!/NaN|undefined/.test(markup));
     assert(markup.includes('80,280 560,280 560,140 140,140 140,70'), "Assigned route missing");
