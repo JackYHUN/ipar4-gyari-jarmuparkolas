@@ -313,6 +313,41 @@ function renderProgress(metrics, cars) {
   if (fill) fill.style.width = `${total ? completed / total * 100 : 0}%`;
   if ($("parking-progress-label")) set("parking-progress-label", `${completed} / ${total} autó megérkezett`);
 }
+/** Visual summary of received events. This panel has no simulation clock or control state of its own. */
+function renderLive05Timeline(car, events) {
+  if (!$("live05-timeline")) return;
+  const now = Math.max(0, num(state.sim_time));
+  const tick = Math.max(4, Math.ceil(now / 20) * 5), span = tick * 4;
+  const pct = value => Math.max(0, Math.min(100, 100 * value / span)).toFixed(2) + "%";
+  const eventTime = e => Number.isFinite(e?.sim_time) ? Math.min(now, Math.max(0, e.sim_time)) : null;
+  const evs = (events || []).filter(e => eventTime(e) !== null);
+  const own = evs.filter(e => car && e.car_id === car.id);
+  const signals = evs.filter(e => ["pedestrian_on", "pedestrian_off"].includes(e.type));
+  const carEvents = own.filter(e => e.type === "dispatched" || e.type === "parked"
+      || (e.type === "state_changed" && ["pedestrian_stop", "communication_stop", "sensor_stop"].includes(e.state)));
+  const mqttNames = {parking_granted:"Hely kiosztva", parking_report:"Véghelyzet jelentve", parked:"Parkolás nyugtázva"};
+  const mqtt = own.filter(e => Object.hasOwn(mqttNames,e.type));
+  const point = (e, title, highlight) => '<i class="live05-point' + (highlight ? ' major' : '') + '" style="--at:' + pct(eventTime(e)) + '" title="' + esc(title) + ' · ' + fmt(eventTime(e)) + ' s"></i>';
+  const segment = (start, end) => start != null && end > start
+    ? '<i class="live05-segment" style="--from:' + pct(start) + ';--width:' + pct(end - start) + '"></i>' : "";
+  let held = "", start = null;
+  for (const e of signals) {
+    if (e.type === "pedestrian_on") start = eventTime(e);
+    else { held += segment(start, eventTime(e)); start = null; }
+  }
+  held += segment(start,now);
+  const grid = '<i class="live05-gridline" style="--at:25%"></i><i class="live05-gridline" style="--at:50%"></i><i class="live05-gridline" style="--at:75%"></i><i class="live05-now" style="--at:' + pct(now) + '"></i>';
+  const lane = (track, name, plot, desc) => '<div class="live05-lane" data-track="' + track + '"><span>' + esc(name) + '</span><div class="live05-plot" aria-hidden="true">' + grid + plot + '</div><span>' + esc(desc) + '</span></div>';
+  const axis = '<div class="live05-axis"><span>Jel / forrás</span><div class="live05-plot time-scale" aria-hidden="true">' +
+    [0,1,2,3,4].map(i => '<time style="--at:' + i * 25 + '%">' + i * tick + ' s</time>').join("") + '</div><span>Utolsó állapot</span></div>';
+  const first = carEvents.find(e => e.type === "dispatched"), parked = carEvents.find(e => e.type === "parked");
+  const track = segment(eventTime(first), eventTime(parked) ?? now) + carEvents.slice(-12).map(e => point(e, labels[e.state] || (e.type === "parked" ? "Parkolás nyugtázva" : "Kiküldve"), e.type === "parked" || e.state === "pedestrian_stop")).join("");
+  updateMarkup("live05-timeline", axis
+    + lane("vehicle", car?.id || "Jármű", track, car ? labels[car.state] || car.state : "Még nincs minta")
+    + lane("zebra", "Zebra", held + signals.slice(-12).map(e => point(e, e.type === "pedestrian_on" ? "Jelzés bekapcsolva" : "Jelzés feloldva", true)).join(""), state.controls?.pedestrian ? "Jelzés aktív" : "Jelzés kikapcsolva")
+    + lane("mqtt", "MQTT", mqtt.slice(-16).map(e => point(e, mqttNames[e.type], e.type === "parked")).join(""), mqttNames[mqtt.at(-1)?.type] || (num(state.mqtt?.received) > 0 ? "Adat érkezik" : "Még nincs minta")));
+}
+
 function render() {
   const world = state.world || {}, cars = world.cars || [], slots = state.coordinator?.slots || [];
   const metrics = world.metrics || {}, active = cars.find(c => !["parked","waiting"].includes(c.state));
@@ -356,7 +391,9 @@ function render() {
   $("car-select").value = selectedCar;
   renderMap(world, slots);
   renderParkingSetup();
-  renderInspector(cars.find(c => c.id === selectedCar));
+  const inspectedCar = cars.find(c => c.id === selectedCar);
+  renderInspector(inspectedCar);
+  renderLive05Timeline(inspectedCar, state.events);
   const fleetMarkup = cars.map(c => `<tr data-car="${esc(c.id)}" class="${c.id === selectedCar ? "selected" : ""}"><td><button aria-label="${esc(c.id)} részletei">${esc(c.id)}</button></td><td>${badge(c.state)}</td><td class="mono">${esc(c.slot_id || "—")}</td><td class="mono">${fmt(c.speed)} m/s</td><td class="mono">${fmt(c.distance_m)} m</td></tr>`).join("");
   updateMarkup("fleet", fleetMarkup);
   const eventKey = `${state.run_id}:${(state.events || []).at(-1)?.seq}:${state.events?.length}`;
@@ -568,12 +605,43 @@ function sensorApproach(car) {
 }
 
 // Data-bound SVG: each unit is 0.1 m. The drawing does not add obstacles to the model.
-const VEHICLE_PALETTE = {active:"#225bc5", idle:"#34433e", stop:"#985910"};
+const VEHICLE_PALETTE = {active:"#8fd3ff", idle:"#8297ad", stop:"#a1ddce"};
 function vehicleGlyph(color = "active") {
-  return `<rect class="car-body" x="-21" y="-9" width="42" height="18" rx="4" fill="${VEHICLE_PALETTE[color]}" stroke="#fff" stroke-width="1.25"/>
-    <path d="M -10 -6 H 7 L 11 -3 V 3 L 7 6 H -10 L -13 3 V -3 Z" fill="#e1e4e6"/>
-    <path d="M 4 -5 L 7 -2 V 2 L 4 5 M -8 -5 L -10 -2 V 2 L -8 5" fill="none" stroke="#53574e" stroke-width="1"/>
-    <path d="M 17 -6 L 19 -3 M 17 6 L 19 3" fill="none" stroke="#fff" stroke-width="1.75" stroke-linecap="round"/>`;
+  return `<path d="M-14-10h8m12 0h8M-14 10h8m12 0h8" fill="none" stroke="#111a25" stroke-width="3.7"/>
+    <path class="car-body" d="M-19-6Q-18-9-13-9H11Q17-9 20-6L21-3V3L20 6Q17 9 11 9H-13Q-18 9-19 6Z" fill="${VEHICLE_PALETTE[color]}" stroke="#162d42" stroke-width="1.25"/>
+    <path d="M-10-6H7L12-4v8L7 6H-10l-4-3v-6Z" fill="#263e59"/>
+    <path d="M-7-5H4l2 2v6L4 5H-7l-2-2v-6Z" fill="${color === "idle" ? "#b9ccdf" : "#dfedf5"}"/>
+    <path d="M7-5l-2 2v6l2 2m-14-10-2 2v6l2 2M6-9l2-2m-2 20 2 2" fill="none" stroke="#273d58" stroke-width="1.1"/>
+    <path d="M16-5l2 2m-2 8 2-2m-34-8v2m0 8V3" fill="none" stroke="#eff7fc" stroke-width="1.35" stroke-linecap="round"/>`;
+}
+function walkingGlyph(x, y, scale = 1.16) {
+  return `<g class="live05-crossing-person" transform="translate(${x} ${y}) scale(${scale})"
+      fill="#e2f8f0" stroke="#172b37" stroke-width="2.65" stroke-linejoin="round" paint-order="stroke fill" aria-hidden="true">
+    <circle cx="2.15" cy="-7.85" r="2.35"/>
+    <path d="M.8-4.9c1.25-.35 2.15.18 2.85 1.3L5-.9l2.25.65a1 1 0 0 1-.55 1.92l-2.95-.85A1.2 1.2 0 0 1 3.04.2l-.9-1.6-.82 3.4 2.45 2.08c.26.21.44.48.56.79l1.37 3.62a1.18 1.18 0 0 1-2.2.84L2.24 6.1-.3 4.17l-1.11 2.73c-.09.22-.25.41-.44.55l-3.52 2.49a1.17 1.17 0 0 1-1.35-1.91l3.17-2.27L-2.15 2l.78-3.21-1.78 1.23-.67 2.34a.98.98 0 0 1-1.88-.54l.78-2.75c.08-.27.24-.49.47-.65L-.75-4.2c.45-.34.98-.56 1.55-.7Z"/>
+  </g>`;
+}
+// Keep only observed positions from this run. Missing samples are not reconstructed
+// from the planned route; segment lines just connect consecutive observations.
+let mapTrailRun = null;
+const mapTrails = new Map();
+function observeMapTrails(world) {
+  const run = world.run_id;
+  if (run !== mapTrailRun) { mapTrailRun = run; mapTrails.clear(); }
+  if (!run) return;
+  for (const car of world.cars || []) {
+    if (car.state === "waiting" || ![car.x, car.y].every(Number.isFinite)) continue;
+    const points = mapTrails.get(car.id) || [];
+    const last = points.at(-1);
+    if (last && last[0] === car.x && last[1] === car.y) continue;
+    points.push([car.x, car.y]);
+    if (points.length > 600) points.shift();
+    mapTrails.set(car.id, points);
+  }
+}
+function traveledMapPoints(car) {
+  const points = mapTrails.get(car.id);
+  return points?.length > 1 ? points.map(([x, y]) => `${x*10},${y*10}`).join(" ") : "";
 }
 function renderMap(world, centralSlots) {
   const cars = world.cars || [], slots = world.map?.slots || [], crossing = Boolean(world.crossing?.active);
@@ -585,15 +653,16 @@ function renderMap(world, centralSlots) {
   const selected = cars.find(car => car.id === selectedCar);
   const slotMarkup = slots.map(slot => {
     const status = central.get(slot.id)?.state || slot.state;
-    const paint = {free:["#d9eee6","#70978a"],reserved:["#ffedc8","#946927"],occupied:["#d5ddda","#5f7069"]}[status]
-      || ["#e9ede2","#8e9d97"];
+    const paint = {free:["#2c4054","#7690a8","#d2e0ec"],reserved:["#1a3e59","#92cdf5","#c6eaff"],occupied:["#203442","#71918e","#c2dad8"]}[status]
+      || ["#2b3a4b","#687e92","#c8d7e4"];
     const x = num(slot.x) * 10, y = num(slot.y) * 10;
     const top = y - PARKING_HALF_LENGTH, bottom = y + PARKING_HALF_LENGTH;
     const statusText = {free:"Szabad", reserved:"Lefoglalt", occupied:"Foglalt"}[status] || "Ismeretlen állapot";
     return `<g data-slot="${esc(slot.id)}" data-slot-state="${esc(status)}">
       <title>${esc(slot.id)} · ${statusText}</title>
-      <rect data-parking-footprint x="${x-PARKING_HALF_WIDTH}" y="${top}" width="${2*PARKING_HALF_WIDTH}" height="${2*PARKING_HALF_LENGTH}" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.5"${status === "reserved" ? ' stroke-dasharray="4 2"' : ""}/>
-      <text class="map-slot-label" x="${x}" y="${top-7}" text-anchor="middle" font-size="10" fill="#354741" font-weight="650">${esc(slot.id)}</text>
+      <rect data-parking-footprint x="${x-PARKING_HALF_WIDTH}" y="${top}" width="${2*PARKING_HALF_WIDTH}" height="${2*PARKING_HALF_LENGTH}" rx="2" fill="${paint[0]}" stroke="${paint[1]}" stroke-width="1.15"${status === "reserved" ? ' stroke-dasharray="4 2"' : ""}/>
+      <path d="M${x-PARKING_HALF_WIDTH+5} ${bottom-4}H${x+PARKING_HALF_WIDTH-5}" fill="none" stroke="${paint[1]}" opacity=".63"/>
+      <text class="map-slot-label" x="${x}" y="${top-7}" text-anchor="middle" font-size="10" fill="${paint[2]}" font-weight="650">${esc(slot.id)}</text>
     </g>`;
   }).join("");
   // The overlay represents the entire assigned plan, not traveled distance.
@@ -602,6 +671,9 @@ function renderMap(world, centralSlots) {
     selected.route.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
     ? selected.route : null;
   let route = "";
+  observeMapTrails(world);
+  const traveled = plan ? traveledMapPoints(selected) : "";
+  if ($("map-travel-key")) $("map-travel-key").hidden = !traveled;
   if (plan) {
     const points = plan.map(([x, y]) => `${x*10},${y*10}`).join(" ");
     const [x, y] = plan.at(-1).map(value => value*10);
@@ -609,6 +681,7 @@ function renderMap(world, centralSlots) {
     route = `<g data-route-car="${esc(selected.id)}" data-route-slot="${esc(selected.slot_id)}" aria-hidden="true">
       <polyline class="route-casing" points="${points}"/>
       <polyline class="route-path" points="${points}"/>
+      ${traveled ? `<polyline class="live05-travelled" points="${traveled}" fill="none" stroke="#91ddcb" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
       <circle class="route-start" cx="${sx}" cy="${sy}" r="8"/><text class="route-start-letter" x="${sx}" y="${sy}">A</text>
       <circle class="route-goal" cx="${x}" cy="${y}" r="9"/><text class="route-goal-letter" x="${x}" y="${y}">B</text>
     </g>`;
@@ -627,16 +700,21 @@ function renderMap(world, centralSlots) {
     // This is a range illustration, not a camera or a geometric detection algorithm.
     const cone = chosen && sensorApproach(car) && car.sensor?.valid && range > 0
       ? `<g data-sensor-overlay="true" data-range-m="${range}" transform="translate(${x} ${y}) rotate(${num(car.heading)})">
-          <path d="M 0 0 L ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side} Z" fill="${car.sensor.pedestrian ? "#bb781d" : "#238474"}" opacity=".13"/>
-          <path d="M ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side}" fill="none" stroke="${car.sensor.pedestrian ? "#9d6616" : "#006553"}" stroke-width="1" stroke-dasharray="3 3"/>
+          <path d="M 0 0 L ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side} Z" fill="${car.sensor.pedestrian ? "#a3e6d6" : "#98bcda"}" opacity=".13"/>
+          <path d="M ${forward} ${-side} A ${radius} ${radius} 0 0 1 ${forward} ${side}" fill="none" stroke="${car.sensor.pedestrian ? "#b5eddd" : "#91b3cd"}" stroke-width="1" stroke-dasharray="3 3"/>
         </g>` : "";
-    const labelY = y + (car.state === "waiting" ? -20 : 30);
+    const waiting = car.state === "waiting";
+    const labelY = y + (waiting ? -20 : 30);
+    const hitY = y + (waiting ? -34 : -13);
     return `${cone}<g class="car-hit" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
       <title>${esc(car.id)} · ${esc(labels[car.state] || car.state)}</title>
-      ${chosen ? `<circle cx="${x}" cy="${y}" r="24" fill="#ffffffd6" stroke="#225bc5" stroke-width="1.3"/>` : ""}
-      <g transform="translate(${x} ${y}) rotate(${num(car.heading)})">${vehicleGlyph(color)}</g>
-      <rect class="car-tag" x="${x-25}" y="${labelY-13}" width="50" height="17" rx="4" fill="${chosen ? "#204ba0" : "#fffdfa"}" stroke="${chosen ? "#204ba0" : "#9f9e93"}" stroke-width=".6"/>
-      <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#ffffff" : "#292b25"}" font-size="10" font-weight="650">${esc(car.id)}</text>
+      <rect x="${x-23}" y="${hitY}" width="46" height="48" fill="transparent"/>
+      <g transform="translate(${x} ${y}) rotate(${num(car.heading)})">
+        ${chosen ? '<path d="M-26-10v-6h8m36 0h8v6m0 20v6h-8m-36 0h-8v-6" fill="none" stroke="#a9e3f7" stroke-width="1.4" stroke-linecap="round"/>' : ""}
+        ${vehicleGlyph(color)}
+      </g>
+      <rect class="car-tag" x="${x-25}" y="${labelY-13}" width="50" height="17" rx="2" fill="${chosen ? "#18364b" : "#243446"}" stroke="${chosen ? "#82b5d7" : "#647c92"}" stroke-width=".7"/>
+      <text class="map-car-label" x="${x}" y="${labelY}" text-anchor="middle" fill="${chosen ? "#eff8ff" : "#d3dfe9"}" font-size="10" font-weight="650">${esc(car.id)}</text>
     </g>`;
   }).join("");
   const parkedVehicles = (world.parked_cars || []).filter(car => Number.isFinite(car.x) && Number.isFinite(car.y)).map(car => {
@@ -644,29 +722,51 @@ function renderMap(world, centralSlots) {
     return `<g class="preparked-car" data-preparked="${esc(car.id || car.car_id)}" data-x-m="${car.x}" data-y-m="${car.y}" role="img" aria-label="${esc(car.id || car.car_id)} · már itt parkoló autó · ${esc(car.slot_id)}">
       <title>${esc(car.id || car.car_id)} · ${esc(car.slot_id)} · már itt parkoló autó</title>
       <g transform="translate(${x} ${y}) rotate(${num(car.heading, -90)})">${vehicleGlyph("idle")}</g>
-      <rect x="${x-19}" y="${y+36}" width="38" height="13" rx="4" fill="#f5f3ed" stroke="#a5a299" stroke-width=".6"/>
-      <text x="${x}" y="${y+45}" text-anchor="middle" font-size="7.3" font-weight="650" fill="#3f453a">Kézi</text>
+      <rect x="${x-19}" y="${y+36}" width="38" height="13" rx="2" fill="#213540" stroke="#708995" stroke-width=".65"/>
+      <text x="${x}" y="${y+45}" text-anchor="middle" font-size="7.3" font-weight="650" fill="#d0dce5">Kézi</text>
     </g>`;
   }).join("");
+  const road = "M 77 280 H 560 V 140 H 112";
+  // Decorative walls and lanes are aligned to the model's real (8,28) exit and (8…60,35) queue.
+  const facility = `<g class="live05-hall" aria-hidden="true">
+      <path d="M30 184H156V243H101L94 258V265H66V258L59 243H30Z" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
+      <rect x="37" y="191" width="112" height="13" rx="1" fill="#3e586d" stroke="#567187" stroke-width=".7"/>
+      <path d="M63 191v13m29-13v13m29-13v13M38 228h110" stroke="#8ba3b5" opacity=".42" fill="none"/>
+      <text class="map-landmark" x="93" y="220" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
+      <path d="M67 264v16h26v-16" fill="#415565" stroke="#839bad" stroke-width=".95"/>
+      <path d="M69 265h5m12 0h5" stroke="#a8bdce" stroke-width="1.1"/>
+      <text class="map-landmark-secondary" x="100" y="258" fill="#b5eddd">Kijárat</text>
+    </g>`;
+  const walk = `M 156 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
-    <desc id="yard-desc">A parkolók felül, a gyártósori kijárat bal alul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A folytonos vonal a tervezett út a(z) ${esc(selected.slot_id)} helyig.` : ""}</desc>
-    <rect width="640" height="380" fill="#e9ede2"/>
-    <rect x="106" y="24" width="424" height="89" rx="3" fill="#e1e7db" stroke="#d1d9cb"/>
-    <path d="M 155 176 H 518 V 235 H 155" fill="none" stroke="#d2dbcf" stroke-width="1"/>
-    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#c5ccbf" stroke-width="60" stroke-linejoin="round"/>
-    <path d="M 28 280 H 560 V 140 H 112" fill="none" stroke="#fdfcfa" stroke-width="56" stroke-linejoin="round"/>
+    <desc id="yard-desc">A parkolók felül, a gyártósori kijárat bal alul. A zebra ${crossing ? "foglalt" : "szabad"}. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
+    <rect class="live05-field" width="640" height="380" fill="#1a222d"/>
+    <rect x="14" y="14" width="612" height="354" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
+    <rect x="106" y="29" width="422" height="77" rx="3" fill="#253647" stroke="#354b61"/>
+    <text class="map-landmark-secondary" x="108" y="25" fill="#cbdae7">Parkolósor</text>
+    <path d="M175 178H519V238H175Z" fill="#253647" stroke="#354b61" stroke-width="1"/>
+    <path d="${road}" fill="none" stroke="#5a7083" stroke-width="59" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${road}" fill="none" stroke="#354657" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 37 325 H 603 Q 610 325 610 332 V 356 H 45 Q 37 356 37 348 Z" fill="#263848" stroke="#546c80" stroke-width="1"/>
+    <text class="map-landmark-secondary" x="43" y="318" fill="#c4d2df">Indulási sor</text>
+    <g aria-hidden="true">
+      <path d="M80 325 V304 Q80 297 87 297 H95" fill="none" stroke="#88acb4" stroke-width="1" stroke-dasharray="2 3"/>
+      <path d="m88 297 4-3v6Z" fill="#88acb4" opacity=".8"/>
+      <text class="map-landmark-secondary" x="99" y="301" fill="#b9d1da">Átadás a kijárathoz</text>
+    </g>
+    ${facility}
+    <path d="${walk}" stroke="#829496" stroke-width="9" stroke-linejoin="round" fill="none"/>
+    <path d="${walk}" stroke="#3b4d56" stroke-width="7" stroke-linejoin="round" fill="none"/>
+    <text x="202" y="202" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosjárda</text>
     ${slotMarkup}
-    <rect x="26" y="185" width="108" height="57" fill="#d7ddd1" stroke="#a9b3a5"/>
-    <text class="map-landmark" x="37" y="219" fill="#253b33">Gyártósor</text>
-    <text class="map-landmark map-landmark-secondary" x="35" y="357" fill="#455a51">Indulási sor</text>
-    <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" fill="${crossing ? "#ffdfab" : "#d0dbd7"}"/>
-    ${Array.from({length:7},(_,i)=>`<rect x="${crossingX-halfLength+3}" y="${crossingY-halfWidth+(i+0.5)*2*halfWidth/7}" width="${2*halfLength-6}" height="4" fill="#fff"/>`).join("")}
-    <path d="M ${stopX} ${crossingY-halfWidth+5} V ${crossingY+halfWidth-5}" stroke="${crossing ? "#96530e" : "#45534f"}" stroke-width="2"/>
-    <text x="${crossingX}" y="${crossingY-halfWidth-12}" text-anchor="middle" class="map-landmark map-landmark-secondary" fill="${crossing ? "#794911" : "#455a51"}">Zebra${crossing ? " foglalt" : ""}</text>
+    <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" rx="2" fill="${crossing ? "#334d59" : "#2b3e50"}" stroke="#728b9c" stroke-width=".7"/>
+    ${Array.from({length:7},(_,i)=>`<path d="M ${crossingX-halfLength+6} ${crossingY-halfWidth+(i+.5)*2*halfWidth/7} H ${crossingX+halfLength-6}" fill="none" stroke="#dbe4e9" stroke-width="2.4" stroke-linecap="round" opacity=".73"/>`).join("")}
+    <path d="M ${stopX} ${crossingY-halfWidth+5} V ${crossingY+halfWidth-5}" stroke="#edf4fa" stroke-width="2"/>
+    <path d="M ${stopX-3} ${crossingY-halfWidth+5} V ${crossingY+halfWidth-5}" stroke="#a3b8c5" opacity=".65" stroke-width=".8"/>
+    <text x="${crossingX+halfLength+7}" y="${crossingY-halfWidth-7}" class="map-landmark-secondary" fill="${crossing ? "#b5eddd" : "#c7dae7"}">Zebra${crossing ? " · foglalt" : ""}</text>
     ${route}${parkedVehicles}${vehicles}
-    ${crossing ? `<g transform="translate(${crossingX} ${crossingY-1})"><circle r="12" fill="#fff7e9" stroke="#bc853f" stroke-width="1.4"/><circle cy="-4" r="2.4" fill="#a16a2a"/><path d="M 0 -1 v 6 m 0 -4 l -4 3 m 4 -3 l 4 3 M 0 5 l -3 4 m 3 -4 l 3 4" fill="none" stroke="#a16a2a" stroke-width="1.6" stroke-linecap="round"/></g>` : ""}
-    <path d="M 500 363 H 600 M 500 360 V 366 M 600 360 V 366" stroke="#61675d" stroke-width="1"/>
-    <text x="550" y="357" text-anchor="middle" fill="#41493d" font-size="7">10 m</text>`);
+    ${crossing ? walkingGlyph(crossingX, crossingY - 5) : ""}`);
+
 }
 
 function renderInspector(car) {
