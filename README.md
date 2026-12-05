@@ -108,7 +108,7 @@ A felületi ellenőrzés a létrehozott nyugta pontos útvonalát kiírja. Ha a 
 
 A valódi böngészős próba rögzített Playwright-verzióval futtatható: Node.js 22 vagy 24, majd a projekt gyökerében npm ci és npx playwright install chromium. A `node tests/browser.cjs` valódi böngészős próbát indít. A `MINI_YARD_PYTHON` változóban megadható a virtuális környezet Pythonja. A teszt ideiglenes mappában fut saját HTTP- és MQTT-porttal.
 
-A [mérési módszer](docs/MERESI_MODSZER.md) a kézi foglaltságkezelés MQTT-válaszidejét hasonlítja össze szüneteltetett és 4× sebességű futás mellett. A javított mérőprogram 30 alkalmazáspárjának, 120 elemzett műveletének eredménye a `results/mqtt-campaign-2026-11-26-r8/summary.json` fájlban van. A régebbi 720 művelet külön, történeti kampány. A hat páros, 24 mért műveletből álló ismétlő vizsgálatot a [kiegészítő mérési melléklet](docs/KIEGESZITO_MERES.md) ismerteti. Az új feltételek rövidebb blokkokat és 20 ms-os kért lekérdezési szünetet tartalmaznak. A külön parkolási kampány azonos célhelyen hasonlítja össze a zavarmentes és gyalogosjel melletti modellidőt. Az átmeneti szenzorhibát és a telt parkolót külön esetként vizsgálja.
+A [mérési módszer](docs/MERESI_MODSZER.md) a kézi foglaltságkezelés MQTT-válaszidejét hasonlítja össze szüneteltetett és 4× sebességű futás mellett. A javított mérőprogram 30 alkalmazáspárjának, 120 elemzett műveletének (60 szünetelő, 60 futó; a további 120 bemelegítő művelet nem szerepel az összesítésben) eredménye a `results/mqtt-campaign-2026-11-26-r8/summary.json` fájlban van. A régebbi 720 művelet külön, történeti kampány. A hat páros, 24 mért műveletből álló ismétlő vizsgálatot a [kiegészítő mérési melléklet](docs/KIEGESZITO_MERES.md) ismerteti. Az új feltételek rövidebb blokkokat és 20 ms-os kért lekérdezési szünetet tartalmaznak. A külön parkolási kampány azonos célhelyen hasonlítja össze a zavarmentes és gyalogosjel melletti modellidőt. Az átmeneti szenzorhibát és a telt parkolót külön esetként vizsgálja.
 
 Reprodukálás és a meglévő bizonyíték újraellenőrzése:
 
@@ -142,3 +142,5 @@ A [Petri-hálós folyamatellenőrzés és válaszidő-diagnosztika](docs/PETRI_E
 Az **Autók az új futásban** mezőben 1–10 autó választható. Az **Új futás** gomb alkalmazza a választást; a jelenlegi futás közben nem változik. A választás a helyi alkalmazás leállításáig számít, a config.json változatlan.
 
 A beállított autószám meghaladhatja a parkolóhelyek számát. A megtelt parkolóban a többi autó mozdulatlan marad és helyre vár. Ha például egy kézzel betett autót eltávolítasz, a következő várakozó megkaphatja a felszabadult helyet. A változatlanul telt parkoló mellett a futás nem lesz teljes.
+
+A helyi MQTT-állapotfolyam egymást követő mintáinak változását külön [ingadozásvizsgálat](docs/PETRI_ES_MERESI_DIAGNOSZTIKA.md#egymást-követő-mqtt-minták-késleltetésének-változása) számítja a beadási csomag r8 nyers adataiból. A mérés nem változtat a vezérlésen.

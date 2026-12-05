@@ -33,9 +33,28 @@ A parancs a kampány `observed_consistency_ms` értékeit dolgozza fel, a bemele
 
 Tananyag: [Ipar 4.0, diszkrét események/Petri-hálók és ipari hálózatok](https://www.unigaku.com/courses/industry-40/).
 
+## Egymást követő MQTT-minták késleltetésének változása
+
+Ez a mutató nem a fenti teljes kezelői válaszidő P95–P50 különbsége. Kizárólag az r8 kampány mind a 30 futó, 4× ágának `world` állapotüzeneteiből dolgozik, a 0. modellidő nélkül. Egy futáson belül az egymást követő 0,1 modellmásodperces lépések első elfogadott mintájához számítja a megfigyelt késleltetések abszolút különbségét: `|L_i − L_(i−1)|`. Az azonos modelllépéshez tartozó ismétlések nem alkotnak új párt, és hiányzó lépésen nem hidal át.
+
+A küldéskori és fogadó callbackbeli monoton órából képzett késleltetés a helyi MQTT-adatutat és a kliensütemezést is lefedi. Ez az RFC 5481 különbség-elvét alkalmazó **abszolút alkalmazásoldali** mutató, nem szabványos IP-rétegű mérés. Referencia: A. Morton és B. Claise, *Packet Delay Variation Applicability Statement*, RFC 5481, IETF, 2009, [4.1. szakasz](https://www.rfc-editor.org/rfc/rfc5481.html#section-4.1).
+
+| Futó ágak | Szomszédos mintapárok | P50 | P95 | Futásonkénti P95 mediánja |
+|---:|---:|---:|---:|---:|
+| 30 | 2128 | 8,81 ms | 37,34 ms | 36,54 ms |
+
+A 120 induláskori mintán és a 240 azonos modelllépésű újraközlésen kívül nem volt hibás `world` rekord vagy kimaradó belső lépés az elemzett tartományban. Az összevont P50/P95 leíró statisztika; a 2128 mintapár nem tekinthető független kísérleti ismétlésnek. Szünetben nincs azonos folyamatos modelladatfolyam, ezért nem számítunk szünet–futás különbséget. A P95 nem garantált üzemeltetési határérték.
+
+A ZIP kibontott `forras` könyvtárában:
+```powershell
+python -m mini_yard.delay_variation results/mqtt-campaign-2026-11-26-r8 --out mintaingadozas.json
+```
+
+A beadási csomag `bizonyitek/r33` mappájának JSON-ja futásonként tartalmazza a nyers fájl lenyomatát. A második ellenőrzés a becsült fogadói időköz és a küldői időköz különbségéből, független kvantilisszámítással ugyanazt a két értéket adta.
+
 ## Futásdiagnosztika a műszerfalon
 
-A felső **Próbák** link közvetlenül a beavatkozási kapcsolókhoz ugrik. Az **MQTT és napló → Futásdiagnosztika → Napló ellenőrzése** gomb a jelenlegi futás rögzített naplórészletét ellenőrzi, és ugyanazt a Petri-ellenőrzőt futtatja, mint a CLI. Az eredmény járművenként mutatja a nyugtázott vagy folyamatban lévő parkolást, külön listázza a jelzéseket és a naplóeltéréseket, és új futáskor törlődik. A panel kérésre frissül. Az aktív futás naplója később bővülhet. 96 MiB felett használd az MQTT JSONL-exportot és a parancssori ellenőrzőt.
+A felső **Próbák** link közvetlenül a beavatkozási kapcsolókhoz ugrik. Az **Napló → Futásdiagnosztika → Napló ellenőrzése** gomb a jelenlegi futás rögzített naplórészletét ellenőrzi, és ugyanazt a Petri-ellenőrzőt futtatja, mint a CLI. Az eredmény járművenként mutatja a nyugtázott vagy folyamatban lévő parkolást, külön listázza a jelzéseket és a naplóeltéréseket, és új futáskor törlődik. A panel kérésre frissül. Az aktív futás naplója később bővülhet. 96 MiB felett használd az MQTT JSONL-exportot és a parancssori ellenőrzőt.
 
 A **Pillanatkép mentése** gomb a már megjelenített ellenőrzést menti, nem indít új lekérdezést. A jelentésben benne van a futásazonosító, az ellenőrzés UTC-időpontja, az elemzett naplóprefix mérete (source_bytes) és SHA-256 lenyomata (source_sha256). Ha az MQTT JSONL-export később készült, a jelentés az export első source_bytes bájtjával vethető össze. Az üres, még nem értékelhető futást a felület külön jelzi; sérült vagy félbeszakadt naplórészletre nem ad sikeres eredményt.
 
