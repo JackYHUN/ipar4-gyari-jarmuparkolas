@@ -743,7 +743,7 @@ function renderMap(world, centralSlots) {
   const walk = `M 166 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
   // Pedestrian route is a static map feature, not a second driving path or
   // a simulated pedestrian trajectory. It joins both ends of the crossing.
-  const entranceY = 326;
+  const entranceY = 319;
   const walkToPlant = `M ${crossingX} ${crossingY+halfWidth} V ${entranceY}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
     <desc id="yard-desc">A parkolók felül, a gyártócsarnok indulási sora alul. A járművet a modell a csarnok kijáratához adja át, a mért mozgás onnan indul. A zebra ${crossing ? "foglalt" : "szabad"}; az üzemi járdát a csarnok gyalogosbejáratával köti össze. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
@@ -758,7 +758,7 @@ function renderMap(world, centralSlots) {
     <path data-yard-footway="north" d="${walk}" stroke="#829496" stroke-width="9" stroke-linejoin="round" fill="none"/>
     <path data-yard-footway="south" d="${walkToPlant}" stroke="#829496" stroke-width="9" fill="none"/>
     <path d="${walk} ${walkToPlant}" stroke="#3b4d56" stroke-width="7" stroke-linejoin="round" fill="none"/>
-    <path d="M${crossingX-7} 320v9h14v-9M${crossingX-5} 326h10" stroke="#a9c5c6" stroke-width="1" fill="none"/>
+    <path d="M${crossingX-7} 315v3h14v-3M${crossingX-5} 318h10" stroke="#a9c5c6" stroke-width="1" fill="none"/>
     <text x="202" y="202" class="map-landmark-secondary" fill="#c4d2d7">Üzemi járda</text>
     <text x="${crossingX+11}" y="315" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosbejárat</text>
     ${slotMarkup}
