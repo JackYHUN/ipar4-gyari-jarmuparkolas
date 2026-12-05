@@ -173,13 +173,15 @@ async function main() {
     const s = stateFixture(); ui.select("CAR01"); ui.renderMap(s.world, s.coordinator.slots);
     const markup = elements.get("yard").innerHTML;
     assert(markup.includes('data-car="CAR01"')); assert(markup.includes('data-car="CAR02"'));
-    assert(markup.includes("translate(200 280)"), "Driving car must follow observed positions");
+    assert(markup.includes("translate(200 306)"), "Driving car must follow observed positions");
     assert(markup.includes('data-car="CAR02" data-x-m="14" data-y-m="35"'), "Keep the received waiting coordinates");
-    assert(markup.includes("translate(86 225) scale(.44)"), "Use a separate schematic waiting glyph inside the hall");
+    assert(markup.includes("translate(90 248) scale(.44)"), "Use a separate schematic waiting glyph inside the hall");
     assert.equal((markup.match(/class="car-hit(?: [^"]+)?"/g) || []).length, 2);
     assert.equal((markup.match(/tabindex="0" role="button"/g) || []).length, 2);
     assert(!/NaN|undefined/.test(markup));
-    assert(markup.includes('80,280 560,280 560,140 140,140 140,70'), "Assigned route missing");
+    assert(markup.includes('80,306 560,306 560,140 140,140 140,70'), "Assigned route missing");
+    assert(markup.includes('data-car="CAR01" data-x-m="20" data-y-m="28"'), "Display projection must not rewrite actual telemetry");
+    assert(markup.includes('>Járda</text>') && !markup.includes('>Alsó járda</text>'), "Footpath label must be concise");
   });
   await check("map escapes broker-derived labels instead of creating elements", () => {
     const s = stateFixture(); s.world.cars[0].id = '<script>alert("car")</script>';

@@ -639,13 +639,19 @@ function observeMapTrails(world) {
     mapTrails.set(car.id, points);
   }
 }
+// Display-only projection: keep the parking row fixed while opening the space
+// between the two road lanes. Model coordinates and measurements stay in metres.
+function yardY(meters) {
+  const y = meters * 10;
+  return Number((y + 26 * Math.max(0, Math.min(1, (y - 140) / 140))).toFixed(4));
+}
 function traveledMapPoints(car) {
   const points = mapTrails.get(car.id);
-  return points?.length > 1 ? points.map(([x, y]) => `${x*10},${y*10}`).join(" ") : "";
+  return points?.length > 1 ? points.map(([x, y]) => `${x*10},${yardY(y)}`).join(" ") : "";
 }
 function renderMap(world, centralSlots) {
   const cars = world.cars || [], slots = world.map?.slots || [], crossing = Boolean(world.crossing?.active);
-  const crossingX = num(world.crossing?.x, 30) * 10, crossingY = num(world.crossing?.y, 28) * 10;
+  const crossingX = num(world.crossing?.x, 30) * 10, crossingY = yardY(num(world.crossing?.y, 28));
   const halfLength = num(world.crossing?.half_length_m, 2.1) * 10;
   const halfWidth = num(world.crossing?.half_width_m, 3.1) * 10;
   const stopX = num(world.crossing?.stop_x, 25) * 10;
@@ -655,7 +661,7 @@ function renderMap(world, centralSlots) {
     const status = central.get(slot.id)?.state || slot.state;
     const paint = {free:["#2c4054","#7690a8","#d2e0ec"],reserved:["#1a3e59","#92cdf5","#c6eaff"],occupied:["#203442","#71918e","#c2dad8"]}[status]
       || ["#2b3a4b","#687e92","#c8d7e4"];
-    const x = num(slot.x) * 10, y = num(slot.y) * 10;
+    const x = num(slot.x) * 10, y = yardY(num(slot.y));
     const top = y - PARKING_HALF_LENGTH, bottom = y + PARKING_HALF_LENGTH;
     const statusText = {free:"Szabad", reserved:"Lefoglalt", occupied:"Foglalt"}[status] || "Ismeretlen állapot";
     return `<g data-slot="${esc(slot.id)}" data-slot-state="${esc(status)}">
@@ -675,9 +681,9 @@ function renderMap(world, centralSlots) {
   const traveled = plan ? traveledMapPoints(selected) : "";
   if ($("map-travel-key")) $("map-travel-key").hidden = !traveled;
   if (plan) {
-    const points = plan.map(([x, y]) => `${x*10},${y*10}`).join(" ");
-    const [x, y] = plan.at(-1).map(value => value*10);
-    const [sx, sy] = plan[0].map(value => value*10);
+    const points = plan.map(([x, y]) => `${x*10},${yardY(y)}`).join(" ");
+    const [goalX, goalY] = plan.at(-1), [startX, startY] = plan[0];
+    const x = goalX * 10, y = yardY(goalY), sx = startX * 10, sy = yardY(startY);
     route = `<g data-route-car="${esc(selected.id)}" data-route-slot="${esc(selected.slot_id)}" aria-hidden="true">
       <polyline class="route-casing" points="${points}"/>
       <polyline class="route-path" points="${points}"/>
@@ -695,7 +701,7 @@ function renderMap(world, centralSlots) {
     // The waiting roster is an interior, schematic display; the data coordinates
     // and all observations remain unchanged. Actual travel is drawn from the gate.
     if (car.state === "waiting") {
-      const px = 62 + 24 * (index % 5), py = index < 5 ? 225 : 197;
+      const px = 59 + 31 * (index % 5), py = index < 5 ? 248 : 219;
       const chosen = car.id === selectedCar;
       return `<g class="car-hit live05-queued" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
         <title>${esc(car.id)} · Várakozik a csarnokban</title>
@@ -705,7 +711,7 @@ function renderMap(world, centralSlots) {
         <text class="map-car-label" x="${px}" y="${py+13}" text-anchor="middle" fill="${chosen ? "#eff8ff" : "#c5d5e0"}" font-size="7.5" font-weight="650">${esc(car.id)}</text>
       </g>`;
     }
-    const x = num(car.x)*10, y = num(car.y)*10, chosen = car.id === selectedCar;
+    const x = num(car.x)*10, y = yardY(num(car.y)), chosen = car.id === selectedCar;
     const stopped = car.state?.endsWith("stop");
     const color = stopped ? "stop" : chosen || !["parked","waiting"].includes(car.state) ? "active" : "idle";
     const range = Math.max(0, num(car.sensor?.range_m));
@@ -730,7 +736,7 @@ function renderMap(world, centralSlots) {
     </g>`;
   }).join("");
   const parkedVehicles = (world.parked_cars || []).filter(car => Number.isFinite(car.x) && Number.isFinite(car.y)).map(car => {
-    const x = car.x * 10, y = car.y * 10;
+    const x = car.x * 10, y = yardY(car.y);
     return `<g class="preparked-car" data-preparked="${esc(car.id || car.car_id)}" data-x-m="${car.x}" data-y-m="${car.y}" role="img" aria-label="${esc(car.id || car.car_id)} · már itt parkoló autó · ${esc(car.slot_id)}">
       <title>${esc(car.id || car.car_id)} · ${esc(car.slot_id)} · már itt parkoló autó</title>
       <g transform="translate(${x} ${y}) rotate(${num(car.heading, -90)})">${vehicleGlyph("idle")}</g>
@@ -738,35 +744,34 @@ function renderMap(world, centralSlots) {
       <text x="${x}" y="${y+45}" text-anchor="middle" font-size="7.3" font-weight="650" fill="#d0dce5">Kézi</text>
     </g>`;
   }).join("");
-  const road = "M 77 280 H 560 V 140 H 112";
-  // Both the gate and the moving route retain their real model alignment.
-  // The drawing layer is displaced uniformly below the plant to provide clearance.
+  const gateY = yardY(28), walkwayY = 366;
+  const road = `M 77 ${gateY} H 560 V 140 H 112`;
   const facility = `<g class="live05-hall" aria-hidden="true">
-      <path d="M66 245V265Q66 274 74 280H86Q94 274 94 265V245Z" fill="#415565" stroke="#829bad" stroke-width="1"/>
-      <path d="M69 248v18m22-18v18" stroke="#94aabb" stroke-width=".8" opacity=".8"/>
-      <path d="M80 252v17l-4-4m4 4 4-4" fill="none" stroke="#b5dacf" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
-      <rect x="28" y="172" width="149" height="75" rx="11" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
-      <rect x="36" y="175" width="132" height="17" rx="4" fill="#3c566a" stroke="#567187" stroke-width=".7"/>
-      <text class="map-landmark" x="102" y="183" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
-      <text class="map-landmark-secondary" x="102" y="190" text-anchor="middle" fill="#bfd0dc">Indulási sor</text>
-      <rect data-yard-queue x="48" y="220" width="122" height="25" rx="12.5" fill="#263848" stroke="#61798c" stroke-width="1"/>
-      <rect data-yard-queue-secondary x="48" y="192" width="122" height="25" rx="12.5" fill="#263848" stroke="#61798c" stroke-width="1"/>
-      <path d="M66 247h28m-28 3v4m28-4v4" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
-      <circle data-yard-gate cx="80" cy="280" r="3" fill="#b5eddd"/>
-      <text class="map-landmark-secondary" x="103" y="264" fill="#c6eee2">Kijárat</text>
+      <path d="M66 268V290Q66 301 75 ${gateY}H85Q94 301 94 290V268Z" fill="#415565" stroke="#829bad" stroke-width="1"/>
+      <path d="M69 272v19m22-19v19" stroke="#94aabb" stroke-width=".8" opacity=".8"/>
+      <path d="M80 278v16l-4-4m4 4 4-4" fill="none" stroke="#b5dacf" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect data-yard-hall x="28" y="177" width="180" height="92" rx="11" fill="#334b5e" stroke="#849bad" stroke-width="1"/>
+      <path d="M42 198H194" stroke="#5d7588" stroke-width=".85"/>
+      <text class="map-landmark" x="118" y="193" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
+      <text class="map-queue-title" x="118" y="208" text-anchor="middle" fill="#bfd0dc">Indulási sor</text>
+      <rect data-yard-queue x="39" y="241" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
+      <rect data-yard-queue-secondary x="39" y="212" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
+      <path d="M66 269h28m-28 3v4m28-4v4" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
+      <circle data-yard-gate cx="80" cy="${gateY}" r="3" fill="#b5eddd"/>
+      <text class="map-landmark-secondary" x="103" y="286" fill="#c6eee2">Kijárat</text>
     </g>`;
-  const walk = `M 176 209 H ${crossingX-17} Q ${crossingX} 209 ${crossingX} 227 V ${crossingY-halfWidth}`;
-  // The public footpath on the south side leads through the crossing to the factory staff doors.
-  const walkLower = `M 42 345 H 602`;
-  const walkSouth = `M ${crossingX} ${crossingY+halfWidth} V 345`;
+  const walk = `M 207 231 H ${crossingX-17} Q ${crossingX} 231 ${crossingX} 249 V ${crossingY-halfWidth}`;
+  // The footpath on the south side leads through the crossing to the factory staff doors.
+  const walkLower = `M 42 ${walkwayY} H 602`;
+  const walkSouth = `M ${crossingX} ${crossingY+halfWidth} V ${walkwayY}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
     <desc id="yard-desc">A parkolók felül, a gyártócsarnok és az indulási sor balra. A csarnokban a várakozási sorrend sematikus; a jármű valódi mozgása a kijárattól indul. A zebra ${crossing ? "foglalt" : "szabad"}; az alsó járdát a csarnok külön gyalogosbejáratával köti össze. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
-    <rect class="live05-field" width="640" height="396" fill="#1a222d"/>
-    <rect x="14" y="14" width="616" height="372" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
+    <rect class="live05-field" width="640" height="414" fill="#1a222d"/>
+    <rect x="14" y="14" width="616" height="390" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
     <g class="live05-model-layer" transform="translate(0 14)">
     <rect x="106" y="29" width="422" height="77" rx="3" fill="#253647" stroke="#354b61"/>
     <text class="map-landmark-secondary" x="108" y="25" fill="#cbdae7">Parkolósor</text>
-    <path d="M175 178H519V238H175Z" fill="#253647" stroke="#354b61" stroke-width="1"/>
+    <path d="M207 184H519V261H207Z" fill="#253647" stroke="#354b61" stroke-width="1"/>
     <path d="${road}" fill="none" stroke="#5a7083" stroke-width="59" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${road}" fill="none" stroke="#354657" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
     ${facility}
@@ -774,9 +779,9 @@ function renderMap(world, centralSlots) {
     <path data-yard-footway="south" d="${walkSouth}" stroke="#829496" stroke-width="9" fill="none"/>
     <path d="${walkLower}" stroke="#829496" stroke-width="11" stroke-linecap="round" fill="none"/>
     <path d="${walk} ${walkSouth} ${walkLower}" stroke="#445a61" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-    <path d="M174 204h4v10h-4" fill="none" stroke="#b4d0d1" stroke-width="1.1"/>
-    <text x="195" y="200" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosbejárat</text>
-    <text x="447" y="365" class="map-landmark-secondary" fill="#c4d2d7">Alsó járda</text>
+    <path d="M205 226h4v10h-4" fill="none" stroke="#b4d0d1" stroke-width="1.1"/>
+    <text x="221" y="220" class="map-landmark-secondary" fill="#c4d2d7">Gyalogosbejárat</text>
+    <text x="447" y="386" class="map-landmark-secondary" fill="#c4d2d7">Járda</text>
     ${slotMarkup}
     <rect x="${crossingX-halfLength}" y="${crossingY-halfWidth}" width="${2*halfLength}" height="${2*halfWidth}" rx="2" fill="${crossing ? "#334d59" : "#2b3e50"}" stroke="#728b9c" stroke-width=".7"/>
     ${Array.from({length:7},(_,i)=>`<path d="M ${crossingX-halfLength+6} ${crossingY-halfWidth+(i+.5)*2*halfWidth/7} H ${crossingX+halfLength-6}" fill="none" stroke="#dbe4e9" stroke-width="2.4" stroke-linecap="round" opacity=".73"/>`).join("")}
