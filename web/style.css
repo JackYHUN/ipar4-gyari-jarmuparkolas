@@ -958,3 +958,7 @@ html:has(.live05-body) {background:#1b2229;color-scheme:dark}
 }
 
 .live05-body .log-path code { color:#b5cfdd; }
+/* Reserve space for the toggle on narrow screens so it never covers a bay label. */
+@media (max-width:580px) {
+  .live05-body .planner .map-wrap .map-layer {position:static;align-self:flex-end;margin:6px 8px 0;}
+}
