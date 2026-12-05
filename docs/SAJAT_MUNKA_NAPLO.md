@@ -20,15 +20,15 @@ A november 26-i regresszióban 46 Python-teszt, 21 MQTT/HTTP-integrációs prób
 
 A késleltetésvizsgálat két próbája megszakadt. Az elsőben a terhelési ablak a parkolás befejezése miatt érvénytelenné vált; a másodikban az adatút elavult. A részadatok nem kerültek a végleges mintába. A módosított mérési módszer 30 teljes párja és 120 elemzett művelete ellenőrzött. A korábbi, eltérő forrású és feltételű 720 műveletet külön kell értelmezni.
 
-A friss bemutatóvideó két új MQTT-futásból készült, a végleges kódverzió GitHub Actions ellenőrzése sikeres.
+Az R32-es mintavideó két korábbi MQTT-futásból készült. A saját végleges felvétel ettől külön kezelendő.
 
 A hat páros kiegészítő kampányban 24 új művelet került elemzésre. Az átlagos páros különbség 315,53 ms, a nyers adatok és az újraszámítás egyeznek. Részletek: KIEGESZITO_MERES.md.
 
 ## Személyes hozzájárulás és a felhasznált segítség
 
-A témaválasztás oktatói jóváhagyása a hallgató közlése szerint megtörtént. A jelen napló nem igazol önállóan elvégzett hallgatói implementációt vagy mérést. A személyesen elvégzett további tevékenységeket azok megtörténte után, valós dátummal és bizonyítékkal lehet kiegészíteni.
+Pócza Dávid saját működési próbával ellenőrizte a rendszert, külön is lefuttatta a tízpáros, húszfutásos zebrapróbát, és ő állította össze a kiegészítő jegyzőkönyvet. A jegyzőkönyvben megadta a megállás, a továbbindulás és a P01-nyugta ellenőrzési feltételeit, és egy konkrét MQTT-naplópéldával mutatta be az eseménysort. A jegyzőkönyv táblázata a csomaghoz archivált futásazonosítókra vonatkozik. A külön ismétlés adatsorát csak a hozzá tartozó naplókkal lehet ezekhez hozzárendelni. A témaválasztást oktatói jóváhagyás előzte meg.
 
-## Kitöltendő saját vizsgálati jegyzőkönyv
+## Munkalap egy későbbi saját vizsgálathoz
 
 Az alábbi táblázat üres munkalap, nem elvégzett mérés. A futás előtt rögzítsd a hipotézist és az azonos feltételeket, utána a tényleges megfigyeléseket. Az exportált fájlokat őrizd meg.
 

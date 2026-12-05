@@ -40,10 +40,10 @@ A helyi kéziratsablon és a publikáló–közvetítő–feliratkozó adatútr�
 | Feldolgozás és megjelenítés vagy döntés | Jelentés 2., 5., 6. fejezet; runtime.py, web/ |
 | Tervezési ábrák és rendszerhatár | Jelentés 1., 2., 4., 5. ábrája; szerkeszthető UML-források |
 | Mérési módszer és értelmezés | Jelentés 7–9. fejezet; nyers kampánymappák és újraszámoló |
-| Működési videó | A beadási csomag MP4-fájlja és a video/ bizonyítékai |
-| Formai követelmények | Word- és PDF-fájl, ábrafeliratok, natív táblázatok, alternatív szövegek, forrásjegyzék |
+| Működési videó | A jelenlegi felületen készített saját MP4; az R32-videó és a történeti visszajátszás csak minta |
+| Formai követelmények | PDF-jelentés, ábrafeliratok, natív táblázatok, alternatív szövegek, forrásjegyzék |
 | Hozzáférhetőség | GitHub, beadási ZIP, telepítési útmutató |
-| Saját hallgatói munka | A hallgató ténylegesen dokumentált tevékenysége; automatizált teszt nem bizonyítja |
+| Saját hallgatói munka | Pócza Dávid saját működési próbája, a húszfutásos zebrapróba külön ismétlése és az általa összeállított jegyzőkönyv; az archivált eredményeket a futásazonosítók jelölik |
 | Témaválasztás és AI-segítség elfogadása | A témát a hallgató közlése szerint jóváhagyták; az AI-szabályok és a teljes aktuális pontozási útmutató nem ismertek |
 
 ## Reprodukálás
