@@ -649,6 +649,75 @@ function traveledMapPoints(car) {
   const points = mapTrails.get(car.id);
   return points?.length > 1 ? points.map(([x, y]) => `${x*10},${yardY(y)}`).join(" ") : "";
 }
+// A single presentation lane runs from the open gate to the back of the queue.
+const FACTORY_LANE = Object.freeze({x:80, y:269, elbow:13, bend:15, turnX:175, tailX:47, gap:29, first:5, duration:590});
+const factoryElbowLength = FACTORY_LANE.elbow * Math.PI / 2;
+const factoryStraightLength = FACTORY_LANE.turnX - (FACTORY_LANE.x + FACTORY_LANE.elbow);
+const factoryBendLength = FACTORY_LANE.bend * Math.PI;
+const factoryLanePath = `M ${FACTORY_LANE.x} ${FACTORY_LANE.y} V 263 A 13 13 0 0 1 93 250 H ${FACTORY_LANE.turnX} A 15 15 0 0 0 ${FACTORY_LANE.turnX} 220 H ${FACTORY_LANE.tailX}`;
+function factoryPose(distance) {
+  const {x, y, elbow, bend, turnX} = FACTORY_LANE;
+  if (distance <= 6) return {x, y:y-distance, angle:90, labelX:-16, labelY:3};
+  let d = distance - 6;
+  if (d < factoryElbowLength) {
+    const t = d / elbow;
+    return {x:x+elbow*(1-Math.cos(t)), y:263-elbow*Math.sin(t), angle:90+180*t/Math.PI, labelX:-16*Math.cos(t), labelY:3+8*Math.sin(t)};
+  }
+  d -= factoryElbowLength;
+  if (d <= factoryStraightLength) return {x:x+elbow+d, y:250, angle:180, labelX:0, labelY:11};
+  d -= factoryStraightLength;
+  if (d <= factoryBendLength) {
+    const t = d / bend;
+    return {x:turnX+bend*Math.sin(t), y:235+bend*Math.cos(t), angle:180-180*t/Math.PI, labelX:-4*Math.sin(t), labelY:11};
+  }
+  return {x:turnX-(d-factoryBendLength), y:220, angle:0, labelX:0, labelY:11};
+}
+let factoryRun = null, factoryCars = new Map(), factoryFrame = null;
+const reduceFactoryMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function factoryDistance(shift, now) {
+  const t = Math.max(0, Math.min(1, (now-shift.start)/FACTORY_LANE.duration));
+  return shift.from + (shift.to-shift.from)*t*t*(3-2*t);
+}
+function syncFactoryQueue(world, now = performance.now(), reduce = reduceFactoryMotion?.matches ?? true) {
+  const run = world.run_id ?? null;
+  const previous = run === factoryRun ? factoryCars : new Map();
+  factoryRun = run;
+  const waiting = (world.cars || []).filter(car => car.state === "waiting");
+  factoryCars = new Map(waiting.map((car, index) => {
+    const to = FACTORY_LANE.first + FACTORY_LANE.gap * index;
+    const old = previous.get(car.id);
+    // Only a received state change moves the queue. Raw telemetry is never edited.
+    const shift = !old || reduce ? {from:to, to, start:now}
+      : to === old.to ? old
+      : {from:factoryDistance(old, now), to, start:now};
+    return [car.id, shift];
+  }));
+  return factoryCars;
+}
+const factoryRound = value => Number(value.toFixed(3));
+const factoryTransform = pose => `translate(${factoryRound(pose.x)} ${factoryRound(pose.y)})`;
+const factoryBodyTransform = pose => `rotate(${factoryRound(pose.angle)}) scale(.41)`;
+function scheduleFactoryMotion(now = performance.now()) {
+  if (factoryFrame !== null || !reduceFactoryMotion || reduceFactoryMotion.matches ||
+      ![...factoryCars.values()].some(shift => shift.from !== shift.to && now < shift.start + FACTORY_LANE.duration)) return;
+  factoryFrame = requestAnimationFrame(frameTime => {
+    factoryFrame = null;
+    const still = reduceFactoryMotion.matches;
+    $("yard").querySelectorAll(".live05-queued").forEach(group => {
+      const shift = factoryCars.get(group.dataset.car);
+      if (!shift) return;
+      const distance = still ? shift.to : factoryDistance(shift, frameTime);
+      const pose = factoryPose(distance);
+      group.setAttribute("transform", factoryTransform(pose));
+      group.setAttribute("data-queue-distance", factoryRound(distance));
+      group.querySelector("[data-queue-body]").setAttribute("transform", factoryBodyTransform(pose));
+      const label = group.querySelector(".map-car-label");
+      label.setAttribute("x", factoryRound(pose.labelX));
+      label.setAttribute("y", factoryRound(pose.labelY));
+    });
+    scheduleFactoryMotion(frameTime);
+  });
+}
 function renderMap(world, centralSlots) {
   const cars = world.cars || [], slots = world.map?.slots || [], crossing = Boolean(world.crossing?.active);
   const crossingX = num(world.crossing?.x, 30) * 10, crossingY = yardY(num(world.crossing?.y, 28));
@@ -697,18 +766,19 @@ function renderMap(world, centralSlots) {
     $("map-route-label").hidden = !plan;
     if (plan) set("map-route-label", `${selected.id} → ${selected.slot_id}`);
   }
-  const vehicles = cars.map((car, index) => {
-    // The waiting roster is an interior, schematic display; the data coordinates
-    // and all observations remain unchanged. Actual travel is drawn from the gate.
+  const queueNow = performance.now(), queue = syncFactoryQueue(world, queueNow);
+  const vehicles = cars.map(car => {
     if (car.state === "waiting") {
-      const px = 59 + 31 * (index % 5), py = index < 5 ? 248 : 219;
+      const shift = queue.get(car.id), distance = factoryDistance(shift, queueNow), pose = factoryPose(distance);
       const chosen = car.id === selectedCar;
-      return `<g class="car-hit live05-queued" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
+      return `<g class="car-hit live05-queued" data-car="${esc(car.id)}" data-x-m="${num(car.x)}" data-y-m="${num(car.y)}" data-queue-target="${shift.to}" data-queue-distance="${factoryRound(distance)}" transform="${factoryTransform(pose)}" tabindex="0" role="button" aria-label="${esc(car.id)} – ${esc(labels[car.state] || car.state)}">
         <title>${esc(car.id)} · Várakozik a csarnokban</title>
-        <rect x="${px-11.5}" y="${py-6}" width="23" height="19" fill="transparent"/>
-        ${chosen ? `<rect x="${px-10.5}" y="${py-5.5}" width="21" height="11" rx="3" fill="none" stroke="#a9e3f7" stroke-width=".8"/>` : ""}
-        <g transform="translate(${px} ${py}) scale(.44)">${vehicleGlyph(chosen ? "active" : "idle")}</g>
-        <text class="map-car-label" x="${px}" y="${py+13}" text-anchor="middle" fill="${chosen ? "#eff8ff" : "#c5d5e0"}" font-size="7.5" font-weight="650">${esc(car.id)}</text>
+        <rect x="-10" y="-10" width="20" height="20" fill="transparent"/>
+        <g data-queue-body transform="${factoryBodyTransform(pose)}">
+          ${chosen ? '<rect x="-23" y="-13" width="46" height="26" rx="6" fill="none" stroke="#a9e3f7" stroke-width="1.8"/>' : ""}
+          ${vehicleGlyph(chosen ? "active" : "idle")}
+        </g>
+        <text class="map-car-label" x="${factoryRound(pose.labelX)}" y="${factoryRound(pose.labelY)}" text-anchor="middle" fill="${chosen ? "#eff8ff" : "#c5d5e0"}" font-size="7.5" font-weight="650">${esc(car.id)}</text>
       </g>`;
     }
     const x = num(car.x)*10, y = yardY(num(car.y)), chosen = car.id === selectedCar;
@@ -755,8 +825,8 @@ function renderMap(world, centralSlots) {
       <path d="M42 198H194" stroke="#5d7588" stroke-width=".85"/>
       <text class="map-landmark" x="118" y="193" text-anchor="middle" fill="#e2edf6">Gyártócsarnok</text>
       <text class="map-queue-title" x="118" y="208" text-anchor="middle" fill="#bfd0dc">Indulási sor</text>
-      <rect data-yard-queue x="39" y="241" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
-      <rect data-yard-queue-secondary x="39" y="212" width="164" height="26" rx="13" fill="#263848" stroke="#61798c" stroke-width="1"/>
+      <path d="${factoryLanePath}" fill="none" stroke="#61798c" stroke-width="20" stroke-linecap="butt"/>
+      <path data-yard-queue d="${factoryLanePath}" fill="none" stroke="#263848" stroke-width="18" stroke-linecap="butt"/>
       <path d="M66 268v8m28-8v8" stroke="#b0c5d3" stroke-width="1.25" fill="none"/>
       <circle data-yard-gate cx="80" cy="${gateY}" r="3" fill="#b5eddd"/>
       <text class="map-landmark-secondary" x="103" y="286" fill="#c6eee2">Kijárat</text>
@@ -766,7 +836,7 @@ function renderMap(world, centralSlots) {
   const walkLower = `M 42 ${walkwayY} H 602`;
   const walkSouth = `M ${crossingX} ${crossingY+halfWidth} V ${walkwayY}`;
   updateMarkup("yard", `<title id="yard-title">Gyári udvar · ${num(world.metrics?.completed)} leparkolt autó</title>
-    <desc id="yard-desc">A parkolók felül, a gyártócsarnok és az indulási sor balra. A csarnokban a várakozási sorrend sematikus; a jármű valódi mozgása a kijárattól indul. A zebra ${crossing ? "foglalt" : "szabad"}; az alsó járdát a csarnok külön gyalogosbejáratával köti össze. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
+    <desc id="yard-desc">A parkolók felül, a gyártócsarnok és az indulási sor balra. A csarnok egy belső útvonalán a várakozó autók a kapu felé előregurulnak az indulási sorrend szerint. Ez szemléltetés; a mért mozgás a gyári kijáratnál kezdődik. A zebra ${crossing ? "foglalt" : "szabad"}; az alsó járdát a csarnok külön gyalogosbejáratával köti össze. A kiválasztott autó ${esc(selectedCar)}.${plan ? ` A tervezett út a(z) ${esc(selected.slot_id)} parkolóhelyig vezet.` : ""}${traveled ? " A mentaszínű vonal a műszerfal által fogadott járműpozíciókat köti össze." : ""}</desc>
     <rect class="live05-field" width="640" height="414" fill="#1a222d"/>
     <rect x="14" y="14" width="616" height="390" rx="6" fill="#233142" stroke="#556b81" stroke-width="1"/>
     <g class="live05-model-layer" transform="translate(0 14)">
@@ -790,6 +860,7 @@ function renderMap(world, centralSlots) {
     <text x="${crossingX+halfLength+7}" y="${crossingY-halfWidth-7}" class="map-landmark-secondary" fill="${crossing ? "#b5eddd" : "#c7dae7"}">Zebra${crossing ? " · foglalt" : ""}</text>
     ${route}${parkedVehicles}${vehicles}
     ${crossing ? walkingGlyph(crossingX, crossingY - 5) : ""}</g>`);
+  scheduleFactoryMotion(queueNow);
 
 }
 

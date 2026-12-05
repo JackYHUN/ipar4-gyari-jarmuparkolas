@@ -149,17 +149,28 @@ async function main() {
       const hall = document.querySelector("[data-yard-hall]");
       const hallTitle = document.querySelector(".live05-hall .map-landmark")?.getBBox();
       const queueTitle = document.querySelector(".map-queue-title")?.getBBox();
+      const start = row?.getPointAtLength(0), tail = row?.getPointAtLength(row.getTotalLength());
+      const headCar = document.querySelector('.live05-queued[data-car="CAR01"]');
+      const second = document.querySelector('.live05-queued[data-car="CAR02"]');
       return hall && hallTitle && queueTitle && hallTitle.y + hallTitle.height < queueTitle.y
-        && queueTitle.y + queueTitle.height < +document.querySelector("[data-yard-queue-secondary]").getAttribute("y")
-        && row && +row.getAttribute("rx") === +row.getAttribute("height")/2
+        && queueTitle.y + queueTitle.height < 212
+        && document.querySelectorAll("[data-yard-queue]").length === 1
+        && start?.x === 80 && start?.y === 269 && tail?.x === 47 && tail?.y === 220
+        && Number(row?.getTotalLength()) > 270
+        && headCar?.dataset.queueTarget === "5" && second?.dataset.queueTarget === "34"
+        && headCar?.querySelector("[data-queue-body]")?.getAttribute("transform")?.startsWith("rotate(90)")
         && gate && +gate.getAttribute("cx") === 80 && +gate.getAttribute("cy") === 306
         && top?.x === bottom?.x && top?.x === 300 && top?.y === 275 && bottom?.y === 337
-        && south.getPointAtLength(south.getTotalLength()).y === 366
-        && !!document.querySelector("[data-yard-queue-secondary]");
-    }), "The rounded staging row, factory gate and zebra approaches must use the live model alignment");
+        && south.getPointAtLength(south.getTotalLength()).y === 366;
+    }), "The single factory lane, gate and zebra approaches must use the live model alignment");
     await page.locator('[data-speed="4"]').click();
     await page.locator("#play").click();
     await page.waitForFunction(() => document.querySelector("#run-status").textContent.includes("Fut a"));
+    await page.waitForFunction(() => {
+      const queued = document.querySelector('#yard .live05-queued[data-car="CAR02"]');
+      return queued?.dataset.queueTarget === "5" && queued?.dataset.queueDistance === "5"
+        && queued?.dataset.yM === "35" && !document.querySelector('#yard .live05-queued[data-car="CAR01"]');
+    }, null, {timeout: 5000});
     assert.match(await page.locator("#map-status").textContent(), /80 névleges/);
     assert.match(await page.locator("#heartbeat-limit").textContent(), /0,75 s/);
     const assigned = page.locator('#yard [data-route-car="CAR01"]');

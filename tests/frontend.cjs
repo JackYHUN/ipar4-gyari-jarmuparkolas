@@ -86,6 +86,7 @@ vm.runInContext(source.replace(/\bpoll\(\);\s*$/, "") + `
 globalThis.production = {
   esc,num,fmt,stateClass,updateMarkup,renderMap,renderInspector,render,renderMessages,poll,control,
   lifecycleStep,renderProgress,settleControls,selectCar,updateNavigation,
+  FACTORY_LANE, factoryPose, factoryDistance, syncFactoryQueue,
   freeParkingSlots,removableParkedCars,renderParkingSetup,settleParkingSetup,spawnParked,removeParked,
   setState(value) { state = value; transportError = ""; settleParkingSetup(value); },
   select(value) { selectedCar = value; },
@@ -175,13 +176,36 @@ async function main() {
     assert(markup.includes('data-car="CAR01"')); assert(markup.includes('data-car="CAR02"'));
     assert(markup.includes("translate(200 306)"), "Driving car must follow observed positions");
     assert(markup.includes('data-car="CAR02" data-x-m="14" data-y-m="35"'), "Keep the received waiting coordinates");
-    assert(markup.includes("translate(90 248) scale(.44)"), "Use a separate schematic waiting glyph inside the hall");
+    assert(markup.includes('data-queue-distance="5" transform="translate(80 264)"'), "The first waiting car is at the factory exit");
+    assert(markup.includes('data-queue-body transform="rotate(90) scale(.41)"'), "The first waiting car faces the exit");
+    assert.equal((markup.match(/data-yard-queue[ =]/g) || []).length, 1);
     assert.equal((markup.match(/class="car-hit(?: [^"]+)?"/g) || []).length, 2);
     assert.equal((markup.match(/tabindex="0" role="button"/g) || []).length, 2);
     assert(!/NaN|undefined/.test(markup));
     assert(markup.includes('80,306 560,306 560,140 140,140 140,70'), "Assigned route missing");
     assert(markup.includes('data-car="CAR01" data-x-m="20" data-y-m="28"'), "Display projection must not rewrite actual telemetry");
     assert(markup.includes('>Járda</text>') && !markup.includes('>Alsó járda</text>'), "Footpath label must be concise");
+  });
+  await check("factory queue rolls by rank after dispatch, preserves FIFO, and snaps on reset or reduced motion", () => {
+    const cars = Array.from({length:10}, (_,i) => ({id:`CAR${i+1}`,state:"waiting"}));
+    const world = {run_id:"fifo-a", cars};
+    const initial = ui.syncFactoryQueue(world,1000,false);
+    assert.deepEqual([...initial.values()].map(s=>s.to), [5,34,63,92,121,150,179,208,237,266]);
+    const departed = {...world,cars:cars.map((car,i) => i ? car : {...car,state:"driving"})};
+    const moved = ui.syncFactoryQueue(departed,1200,false);
+    assert.equal(moved.has("CAR1"), false);
+    assert.equal(moved.get("CAR2").from,34);
+    assert.equal(moved.get("CAR2").to,5);
+    assert.equal(ui.factoryDistance(moved.get("CAR2"),1495),19.5);
+    assert.equal(ui.syncFactoryQueue(departed,1550,false).get("CAR2"),moved.get("CAR2"),"same MQTT state cannot restart the animation");
+    assert.equal(ui.factoryDistance(moved.get("CAR2"),1790),5);
+    const fromPreviousRun = ui.syncFactoryQueue({...world,run_id:"fifo-b"},1550,false);
+    assert.equal(fromPreviousRun.get("CAR2").from,34);
+    assert.equal(ui.syncFactoryQueue({...departed,run_id:"fifo-b"},1600,true).get("CAR2").from,5);
+    const head=ui.factoryPose(5), bend=ui.factoryPose(136), tail=ui.factoryPose(266);
+    assert.equal(head.angle,90);
+    assert.ok(bend.angle > 0 && bend.angle < 180);
+    assert.equal(tail.angle,0);
   });
   await check("map escapes broker-derived labels instead of creating elements", () => {
     const s = stateFixture(); s.world.cars[0].id = '<script>alert("car")</script>';
