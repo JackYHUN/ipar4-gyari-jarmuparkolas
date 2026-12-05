@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 
 
@@ -67,25 +68,65 @@ def stream_variation(rows, run_id, step_s):
     return counts, absolute
 
 
+def _verified_bytes(path, campaign, hashes):
+    relative = path.relative_to(campaign).as_posix()
+    expected = hashes.get(relative)
+    if not isinstance(expected, str) or re.fullmatch(r"[a-f0-9]{64}", expected) is None:
+        raise ValueError(f"{relative}: hiányzó vagy hibás lenyomat a kampányjegyzékben")
+    raw = path.read_bytes()
+    actual = sha256(raw).hexdigest()
+    if actual != expected:
+        raise ValueError(f"{relative}: eltér a kampányjegyzékben rögzített lenyomattól")
+    return raw, actual
+
+
 def analyze(campaign):
     campaign = Path(campaign)
-    pair_roots = sorted((campaign / "raw").glob("pair-*"))
-    if not pair_roots:
-        raise ValueError("Nincs nyers futás a megadott kampánykönyvtárban")
+    manifest_raw = (campaign / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_raw)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files_sha256"), dict):
+        raise ValueError("A kampányjegyzék nem tartalmaz használható fájllenyomatokat")
+    hashes = manifest["files_sha256"]
+    plan_raw, plan_hash = _verified_bytes(campaign / "plan.json", campaign, hashes)
+    plan = json.loads(plan_raw)
+    if not isinstance(plan, dict):
+        raise ValueError("Nem használható a kampányterv")
+    pair_count, order, config = plan.get("pair_count"), plan.get("order"), plan.get("config")
+    if (type(pair_count) is not int or not 1 <= pair_count <= 10000
+            or not isinstance(order, list) or len(order) != pair_count
+            or not isinstance(config, dict)
+            or not all(isinstance(item, dict) and type(item.get("pair")) is int
+                       and item.get("conditions") in (["paused", "running_4x"], ["running_4x", "paused"])
+                       for item in order)
+            or sorted(item["pair"] for item in order) != list(range(1, pair_count + 1))):
+        raise ValueError("Eltérő vagy hiányos futáspárok szerepelnek a kampánytervben")
+
+    planned = [f"pair-{i:02}" for i in range(1, pair_count + 1)]
+    raw_root = campaign / "raw"
+    actual = {p.name for p in raw_root.glob("pair-*")}
+    if actual != set(planned):
+        missing = ", ".join(sorted(set(planned) - actual)) or "nincs"
+        extra = ", ".join(sorted(actual - set(planned))) or "nincs"
+        raise ValueError(f"A nyers futáspárok nem egyeznek a tervvel; hiányzik: {missing}; többlet: {extra}")
+
     combined, results = [], []
     seen = set()
-    for pair in pair_roots:
+    for pair_name in planned:
+        pair = raw_root / pair_name
         paths = list((pair / "running_4x" / "results").glob("*/mqtt.jsonl"))
         if len(paths) != 1:
             raise ValueError(f"{pair.name}: egyetlen 4× napló szükséges, kapott: {len(paths)}")
         path = paths[0]
-        meta = json.loads(path.with_name("run.json").read_text(encoding="utf-8-sig"))
-        run_id = meta["run_id"]
-        if path.parent.name != run_id or run_id in seen:
+        meta_raw, meta_hash = _verified_bytes(path.with_name("run.json"), campaign, hashes)
+        raw, log_hash = _verified_bytes(path, campaign, hashes)
+        meta = json.loads(meta_raw)
+        if not isinstance(meta, dict) or meta.get("config") != config:
+            raise ValueError(f"{pair.name}: a futás konfigurációja eltér a kampánytervtől")
+        run_id = meta.get("run_id")
+        if not isinstance(run_id, str) or path.parent.name != run_id or run_id in seen:
             raise ValueError(f"{pair.name}: eltérő vagy ismételt futásazonosító")
         seen.add(run_id)
-        step_s = meta["config"]["dt"]
-        raw = path.read_bytes()
+        step_s = config["dt"]
         rows = (json.loads(line) for line in raw.splitlines() if line.strip())
         counts, values = stream_variation(rows, run_id, step_s)
         if not values:
@@ -93,10 +134,12 @@ def analyze(campaign):
         combined.extend(values)
         results.append({"pair":pair.name,"run_id":run_id,"model_step_s":step_s,
                         "source":path.relative_to(campaign).as_posix(),
-                        "source_sha256":sha256(raw).hexdigest(),
+                        "source_sha256":log_hash,"configuration_sha256":meta_hash,
                         **counts,**describe(values)})
-    return {"kind":"observer-world-adjacent-delay-variation-v1",
+    return {"kind":"observer-world-adjacent-delay-variation-v2",
             "condition":"running_4x","run_count":len(results),
+            "input_integrity":{"plan_sha256":plan_hash,"manifest_sha256":sha256(manifest_raw).hexdigest(),
+                               "checked_files":1+2*len(results)},
             "unit":"ms","topic_pattern":"mini-yard/<run_id>/world",
             "pooled_descriptive":describe(combined),
             "median_of_run_p95_ms":round(statistics.median(r["p95_ms"] for r in results),6),

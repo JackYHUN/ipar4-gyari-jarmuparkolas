@@ -50,7 +50,7 @@ A ZIP kibontott `forras` könyvtárában:
 python -m mini_yard.delay_variation results/mqtt-campaign-2026-11-26-r8 --out mintaingadozas.json
 ```
 
-A beadási csomag `bizonyitek/r33` mappájának JSON-ja futásonként tartalmazza a nyers fájl lenyomatát. A második ellenőrzés a becsült fogadói időköz és a küldői időköz különbségéből, független kvantilisszámítással ugyanazt a két értéket adta.
+A program a kampánytervben felsorolt összes futáspárt megköveteli. A terv, az elemezendő nyers naplók és a futáskonfigurációk SHA-256 lenyomatának egyeznie kell az eredeti kampányjegyzékkel. Hiányzó futás, megváltozott bemenet vagy nem egyező konfiguráció esetén nem ad eredményt. Ez a csomag épségének ellenőrzése, nem digitális aláírás vagy eredethitelesítés. A beadási csomag `bizonyitek/r34` mappájának JSON-ja megadja az ellenőrzött bemenetek számát és a futásonkénti lenyomatokat. A második ellenőrzés a becsült fogadói időköz és a küldői időköz különbségéből, független kvantilisszámítással ugyanazt a két értéket adta.
 
 ## Futásdiagnosztika a műszerfalon
 
