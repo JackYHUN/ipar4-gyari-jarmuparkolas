@@ -956,3 +956,5 @@ html:has(.live05-body) {background:#1b2229;color-scheme:dark}
  .live05-body .messages-wrap td,.live05-body .messages-wrap th {padding-inline:7px;}
  .live05-body .messages-wrap td button {max-width:140px;}
 }
+
+.live05-body .log-path code { color:#b5cfdd; }
